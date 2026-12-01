@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.DiscgolfDrizzle" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#B6F28A</item>
+        <item name="android:windowBackground">#0E1417</item>
+    </style>
+    <color name="launcher_background">#4DA3E3</color>
+</resources>

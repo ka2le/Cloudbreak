@@ -1,0 +1,3 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/forecast_line"
+ style="@android:style/TextAppearance.Material.Notification" android:layout_width="match_parent" android:layout_height="wrap_content"
+ android:minHeight="24dp" android:maxLines="12" android:textSize="13sp" android:gravity="center_vertical" />

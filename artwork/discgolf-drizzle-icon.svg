@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="116" fill="#4DA3E3"/>
+
+  <clipPath id="top"><polygon points="0,0 512,0 512,213.9 0,306.1"/></clipPath>
+  <clipPath id="bot"><polygon points="0,306.1 512,213.9 512,512 0,512"/></clipPath>
+  <g transform="translate(-4 -20)"><g clip-path="url(#top)"><g fill="#FFFFFF" ><rect x="66" y="256" width="320" height="96" rx="48"/><circle cx="171.6" cy="265.6" r="64"/><circle cx="258" cy="241.6" r="86.4"/></g></g></g>
+  <g transform="translate(4 20)"><g clip-path="url(#bot)"><g fill="#FFFFFF" ><rect x="66" y="256" width="320" height="96" rx="48"/><circle cx="171.6" cy="265.6" r="64"/><circle cx="258" cy="241.6" r="86.4"/></g></g></g>
+  <g transform="rotate(-10.2 366 238.2)"><path d="M266 238.2 A100 26 0 0 0 466 238.2 A100 18 0 0 1 266 238.2 Z" fill="#F2841C"/><ellipse cx="366" cy="238.2" rx="100" ry="18" fill="#F7B500"/><path d="M266 238.2 C266 228.3 310.8 212.2 366 212.2 C421.2 212.2 466 228.3 466 238.2 Z" fill="#F7B500"/></g>
+  <path d="M170 410 C172.4 418 182 427 182 435.6 A12 12 0 0 1 158 435.6 C158 427 167.6 418 170 410 Z" fill="#FFFFFF" /><path d="M226 426 C228.4 434 238 443 238 451.6 A12 12 0 0 1 214 451.6 C214 443 223.6 434 226 426 Z" fill="#FFFFFF" /><path d="M282 410 C284.4 418 294 427 294 435.6 A12 12 0 0 1 270 435.6 C270 427 279.6 418 282 410 Z" fill="#FFFFFF" />
+</svg>

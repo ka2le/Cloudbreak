@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Cloudbreak</string>
+    <string name="daily_forecast">Daily forecast</string>
+    <string name="forecast_channel_description">Your selected daily weather values</string>
+    <string name="forecast_notification">Daily forecast notification</string>
+    <string name="forecast_time">%1$s</string>
+    <string name="forecast_selected_place">%1$s</string>
+    <string name="forecast_last_fix">last phone fix</string>
+    <string name="forecast_rain_amount">Rain, mm</string>
+    <string name="forecast_snow_amount">Snow, mm</string>
+    <string name="forecast_rain_risk" formatted="false">Rain risk · %</string>
+    <string name="forecast_delivery_details">Last delivery details</string>
+    <string name="forecast_close">Close</string>
+    <string name="forecast_send_now">Send now</string>
+    <string name="forecast_android_settings">Android notification settings</string>
+    <string name="forecast_blocked">Notifications blocked · allow in Android settings</string>
+    <string name="forecast_waiting">Waiting for forecast · network required</string>
+    <string name="forecast_schedule_failed">Could not schedule · reopen and try again</string>
+    <string name="forecast_sent">Sent · %1$s</string>
+    <string name="forecast_delivery_note" formatted="false">mm and % cover 00–24. % is the highest hourly precipitation chance. Times stay hidden in the notification. Android may delay delivery.</string>
+    <string name="forecast_clock_title">Delivery time</string>
+    <string name="forecast_save">Save</string>
+    <string name="forecast_cancel">Cancel</string>
+    <string name="forecast_background_delivery">Background delivery</string>
+    <string name="forecast_alarm_allowed">Alarms &amp; reminders · On</string>
+    <string name="forecast_alarm_allow">Alarms &amp; reminders · Allow</string>
+    <string name="forecast_battery_settings">Battery settings</string>
+    <string name="forecast_background_help">Allow Alarms &amp; reminders for the selected delivery time. The app wakes briefly to fetch and send your forecast, then stops. Without this access, Android can delay the alarm.\n\nIn Battery settings, choose Battery → Unrestricted if delivery is still delayed. On Samsung, also remove Cloudbreak from Sleeping/Deep sleeping apps and add it to Never sleeping apps.\n\nInternet and notification permission are required. Android quotas, battery restrictions or loss of connection can still delay delivery. Force stop prevents reminders until you open the app again.</string>
+</resources>
+

@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <!-- Native conversion of artwork/discgolf-drizzle-icon.svg. The blue tile is the adaptive
+         background; Android supplies the outer mask. Keep the complete mark inside the safe zone. -->
+    <group android:scaleX="0.6666667" android:scaleY="0.6666667"
+        android:translateX="85.33333" android:translateY="64">
+        <group android:translateX="-4" android:translateY="-20">
+            <clip-path android:pathData="M0,0 L512,0 L512,213.9 L0,306.1 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M114,256 H338 A48,48 0,0 1,386,304 A48,48 0,0 1,338,352 H114 A48,48 0,0 1,66,304 A48,48 0,0 1,114,256 Z M235.6,265.6 A64,64 0,1 1,107.6,265.6 A64,64 0,1 1,235.6,265.6 Z M344.4,241.6 A86.4,86.4 0,1 1,171.6,241.6 A86.4,86.4 0,1 1,344.4,241.6 Z" />
+        </group>
+        <group android:translateX="4" android:translateY="20">
+            <clip-path android:pathData="M0,306.1 L512,213.9 L512,512 L0,512 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M114,256 H338 A48,48 0,0 1,386,304 A48,48 0,0 1,338,352 H114 A48,48 0,0 1,66,304 A48,48 0,0 1,114,256 Z M235.6,265.6 A64,64 0,1 1,107.6,265.6 A64,64 0,1 1,235.6,265.6 Z M344.4,241.6 A86.4,86.4 0,1 1,171.6,241.6 A86.4,86.4 0,1 1,344.4,241.6 Z" />
+        </group>
+        <group android:rotation="-10.2" android:pivotX="366" android:pivotY="238.2">
+            <path android:fillColor="#F2841C" android:pathData="M266,238.2 A100,26 0,0 0,466,238.2 A100,18 0,0 1,266,238.2 Z" />
+            <path android:fillColor="#F7B500" android:pathData="M466,238.2 A100,18 0,1 1,266,238.2 A100,18 0,1 1,466,238.2 Z" />
+            <path android:fillColor="#F7B500" android:pathData="M266,238.2 C266,228.3 310.8,212.2 366,212.2 C421.2,212.2 466,228.3 466,238.2 Z" />
+        </group>
+        <path android:fillColor="#FFFFFF" android:pathData="M170,410 C172.4,418 182,427 182,435.6 A12,12 0,0 1,158,435.6 C158,427 167.6,418 170,410 Z M226,426 C228.4,434 238,443 238,451.6 A12,12 0,0 1,214,451.6 C214,443 223.6,434 226,426 Z M282,410 C284.4,418 294,427 294,435.6 A12,12 0,0 1,270,435.6 C270,427 279.6,418 282,410 Z" />
+    </group>
+</vector>
