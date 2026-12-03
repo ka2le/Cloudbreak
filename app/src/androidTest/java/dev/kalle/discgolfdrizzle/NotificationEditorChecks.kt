@@ -41,6 +41,17 @@ object NotificationEditorChecks {
             check(condition()) { "$reason\n" + nodes().joinToString("\n") { "${it.text} | ${it.contentDescription} | ${it.className}" } }
         }
         fun click(reason: String, match: (AccessibilityNodeInfo) -> Boolean) {
+            // Reveal controls on the same production surface, including compact displays.
+            repeat(8) {
+                if (nodes().any { match(it) && it.isVisibleToUser }) return@repeat
+                nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                test.waitForIdleSync(); SystemClock.sleep(120)
+            }
+            repeat(8) {
+                if (nodes().any { match(it) && it.isVisibleToUser }) return@repeat
+                nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                test.waitForIdleSync(); SystemClock.sleep(120)
+            }
             waitFor("Find $reason") { nodes().any(match) }
             var node: AccessibilityNodeInfo? = nodes().first(match)
             while (node != null && !node.isClickable) node = node.parent
@@ -48,7 +59,14 @@ object NotificationEditorChecks {
             test.waitForIdleSync(); SystemClock.sleep(250)
         }
         fun text(value: String) = click(value) { it.text?.toString() == value }
-        fun position(value: String) = click(value) { it.contentDescription?.toString()?.startsWith("$value:") == true }
+        fun position(value: String) {
+            repeat(8) {
+                if (nodes().any { it.contentDescription?.toString()?.startsWith("$value:") == true && it.isVisibleToUser }) return@repeat
+                nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                test.waitForIdleSync(); SystemClock.sleep(100)
+            }
+            click(value) { it.contentDescription?.toString()?.startsWith("$value:") == true }
+        }
         fun settings() = ForecastNotifications.settings(context)
         fun back() { test.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); test.waitForIdleSync(); SystemClock.sleep(250) }
         fun capture(name: String) {
@@ -88,14 +106,26 @@ object NotificationEditorChecks {
             back()
             verify(!settings().notificationLayout().slots[3]!!.units, "Back keeps object changes")
             position("Text · Left"); text("Copy")
-            waitFor("Copy destinations") { nodes().any { it.text?.toString() == "Copy to" } }
+            waitFor("Copy destinations on arrangement") { nodes().any { it.text?.toString() == "Copy to an empty position" } }
             capture("notification-edit-copy")
-            text("+ Expanded row")
+            text("Copy · + Expanded row")
             waitFor("Copy saved") { settings().notificationLayout().expanded.size == 1 }
             verify(settings().notificationLayout().expanded.single() == settings().notificationLayout().slots[3], "Copy retains every option")
-            position("Text · Left"); text("Move"); text("Swap · Title · Center")
+            position("Text · Left"); back(); text("Undo")
+            waitFor("Copy undone") {settings().notificationLayout().expanded.isEmpty()}
+            verify(settings().notificationLayout().slots[3] != null, "Undo copy retains its source")
+            position("Text · Left"); text("Copy"); text("Copy · + Expanded row")
+            waitFor("Copy restored for independent-edit check") {settings().notificationLayout().expanded.size == 1}
+            val beforeSwap = settings().notificationLayout()
+            position("Text · Left"); text("Move")
+            click("Swap · Title · Center") { it.contentDescription?.toString() == "Swap · Title · Center" }
             waitFor("Swap saved") { settings().notificationLayout().slots[1]?.type == NotificationObjectType.RAIN }
             verify(settings().notificationLayout().slots[3]?.type == NotificationObjectType.DAY_PART, "Swap preserves displaced object")
+            position("Title · Center"); back(); text("Undo")
+            waitFor("Swap undone") {settings().notificationLayout() == beforeSwap}
+            verify(settings().notificationLayout() == beforeSwap, "Undo swap restores both configured objects")
+            position("Text · Left"); text("Move")
+            click("Swap · Title · Center") { it.contentDescription?.toString() == "Swap · Title · Center" }
             position("Title · Center")
             click("Copied units switch") { it.contentDescription?.toString() == "Units" }
             waitFor("Source edit persisted") { settings().notificationLayout().slots[1]!!.units }
@@ -109,9 +139,46 @@ object NotificationEditorChecks {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "09")
             }))
             waitFor("Nested time persists") { settings().notificationLayout().slots[0]!!.part.minute == 9 * 60 }
-            back(); back()
+            back()
+            if (nodes().any {it.isEditable}) back() // First Back may only hide the IME.
+            back()
             verify(settings().notificationLayout().slots[0]!!.part.minute == 9 * 60, "Nested Back keeps edited time")
+            position("Text · Right"); text("Clear")
+            waitFor("Clear persisted") { settings().notificationLayout().slots[5] == null }
+            text("Undo")
+            waitFor("Clear undone") { settings().notificationLayout().slots[5]?.type == NotificationObjectType.CHANGE }
+            verify(settings().notificationLayout().slots[0]!!.part.minute == 9 * 60, "Undo clear preserves earlier time edit")
+            position("Text · Right")
+            click("Type selector") { it.text?.toString()?.startsWith("Yesterday Δ  ") == true }
+            text("Location")
+            waitFor("Type changed") { settings().notificationLayout().slots[5]?.type == NotificationObjectType.LOCATION }
+            text("Undo")
+            waitFor("Type undone inside editor") { settings().notificationLayout().slots[5]?.type == NotificationObjectType.CHANGE }
+            verify(nodes().any { it.text?.toString()?.startsWith("Yesterday Δ  ") == true }, "Undo updates open object editor")
+            back()
+            val beforeReset = settings().notificationLayout()
+            text("Reset layout")
+            waitFor("Reset persisted") { settings().notificationLayout() == NotificationLayout.defaults(settings().periods) }
+            // Undo is above the arrangement; reveal it by returning to the preview.
+            position("Title · Left"); back(); text("Undo")
+            waitFor("Reset undone") { settings().notificationLayout() == beforeReset }
+            verify(settings().notificationLayout() == beforeReset, "Undo reset restores complete arrangement")
+            position("Text · Left"); text("Move")
+            capture("notification-edit-targets")
+            back()
+            verify(settings().notificationLayout() == beforeReset, "Back exits transfer without changing content")
             verify(!settings().enabled, "Editing never opts in to delivery")
+            val oldGeneration = prefs.getString("generation", null)
+            test.runOnMainSync { ForecastNotifications.save(context, settings().copy(minuteOfDay=333)) }
+            val latestDue = prefs.getLong("due",0)
+            val latestGeneration = prefs.getString("generation",null)
+            position("Title · Left"); back(); text("Undo")
+            verify(!settings().enabled && settings().minuteOfDay==333, "Undo preserves current delivery switch and clock")
+            verify(prefs.getLong("due",0)==latestDue, "Undo preserves latest pending date")
+            verify(prefs.getString("generation",null) != latestGeneration && prefs.getString("generation",null) != oldGeneration,
+                "Undo generates fresh scheduling identity")
+            verify(context.getSystemService(android.app.job.JobScheduler::class.java).getPendingJob(7402)==null,
+                "Undo never enqueues Send now")
             val saved = settings().encode()
             test.runOnMainSync { activity!!.finish() }; activity = null
             verify(DailyForecastSettings.decode(prefs.getString("settings", null)).encode() == saved, "Closing entire activity retains edited configuration")

@@ -68,10 +68,20 @@ data class LocationBook(
     }
 }
 
+enum class LocationIssue(val message: String, val action: String) {
+    PERMISSION("Location permission is off", "Allow location"),
+    APP_PERMISSION("Location permission blocked", "App permissions"),
+    SERVICES("Phone location is turned off", "Turn on location"),
+    TIMEOUT("Couldn’t get a location fix", "Try again"),
+    UNAVAILABLE("No location provider is available", "Try again")
+}
+
+class PhoneLocationException(val issue: LocationIssue) : IllegalStateException(issue.message)
+
 data class LocationState(
     val book: LocationBook = LocationBook.initial(), val query: String = "",
     val results: List<PlaceResult> = emptyList(), val searching: Boolean = false,
-    val searchError: String? = null, val locating: Boolean = false, val locationError: String? = null
+    val searchError: String? = null, val locating: Boolean = false, val locationError: LocationIssue? = null
 )
 
 object PlaceParser {

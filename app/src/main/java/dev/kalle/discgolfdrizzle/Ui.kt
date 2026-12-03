@@ -11,9 +11,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -116,13 +124,27 @@ fun DrizzleApp(model: DrizzleViewModel) {
     var locationMenu by remember {mutableStateOf(false)}
     val context=LocalContext.current
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {grants ->
-        if(grants.values.any {it}) model.useCurrentLocation() else model.locationDenied()
+        if(grants.values.any {it}) model.useCurrentLocation() else model.locationDenied(
+            (context as? android.app.Activity)?.shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_COARSE_LOCATION)==true)
+    }
+    val locationSettings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if(hasLocationPermission(context) && context.getSystemService(android.location.LocationManager::class.java).isLocationEnabled)
+            model.useCurrentLocation()
     }
     fun closeLocations() {locationMenu=false; model.searchPlaces("")}
     fun currentLocation() {
         closeLocations()
         if(hasLocationPermission(context)) model.useCurrentLocation()
         else permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION))
+    }
+    fun recoverLocation() {
+        when(locations.locationError) {
+            LocationIssue.APP_PERMISSION -> locationSettings.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}")))
+            LocationIssue.SERVICES -> locationSettings.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            else -> if(hasLocationPermission(context)) model.useCurrentLocation()
+                else permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION))
+        }
     }
     var tab by rememberSaveableState("forecast")
     var scale by rememberSaveableState("hour")
@@ -187,7 +209,7 @@ fun DrizzleApp(model: DrizzleViewModel) {
                                 overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
                             Spacer(Modifier.width(5.dp)); Glyph("down",Quiet,Modifier.size(14.dp))
                         }
-                        LocationMenu(locationMenu,locations,model,::closeLocations,::currentLocation)
+                        LocationMenu(locationMenu,locations,model,::closeLocations,::currentLocation,::recoverLocation)
                     }
                     if(tab=="forecast") {
                         Text("V${today.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())}",
@@ -210,10 +232,12 @@ fun DrizzleApp(model: DrizzleViewModel) {
                     Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) { IconAction("settings","Settings",{sheet="settings"},Quiet) }
                 }
                 val fixOld=locations.book.selectedId==CURRENT_LOCATION && (locations.book.currentFixed?.let {s.clock-it>900} ?: true)
-                if(locations.locating || locations.locationError!=null || fixOld) {
+                if(locations.locationError!=null) {
+                    LocationRecovery(locations.locationError!!, ::recoverLocation)
+                    TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) { Text("Saved places",fontSize=12.sp) }
+                } else if(locations.locating || fixOld) {
                     TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) {
-                        Text(if(locations.locating) "Finding your location…" else locations.locationError
-                            ?: "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}",
+                        Text(if(locations.locating) "Finding your location…" else "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}",
                             color=if(locations.locationError!=null || fixOld) Amber else Quiet,fontSize=12.sp)
                     }
                 }
@@ -530,8 +554,7 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
             val x=(anchorBounds.center.x-popupContentSize.width/2)
                 .coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0))
             val above=anchorBounds.top-popupContentSize.height-gap
-            val y=(if(above>=0) above else anchorBounds.bottom+gap)
-                .coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0))
+            val y=(if(above>=0) above else anchorBounds.bottom+gap).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0))
             return IntOffset(x,y)
         }
     }}
@@ -678,12 +701,21 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(s.radar.firstOrNull()?.let { timeLabel(it.time) } ?: "—",color=Quiet,fontSize=10.sp); Text(s.radar.lastOrNull()?.let { timeLabel(it.time) } ?: "—",color=Quiet,fontSize=10.sp) }
 }
 
-@Composable private fun LocationMenu(expanded: Boolean, state: LocationState, model: DrizzleViewModel,
-    onDismiss:()->Unit, onCurrent:()->Unit) {
-    var editing by remember {mutableStateOf<SavedPlace?>(null)}
-    var name by remember {mutableStateOf("")}
+@Composable internal fun LocationRecovery(issue: LocationIssue, recover: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+        Text(issue.message,color=Amber,fontSize=12.sp,modifier=Modifier.weight(1f))
+        TextButton(onClick=recover) {Text(issue.action,fontSize=12.sp)}
+    }
+}
+
+@Composable internal fun LocationMenu(expanded: Boolean, state: LocationState, model: DrizzleViewModel,
+    onDismiss:()->Unit, onCurrent:()->Unit, onRecover:()->Unit) {
+    var editing by androidx.compose.runtime.saveable.rememberSaveable {mutableStateOf<String?>(null)}
+    var name by androidx.compose.runtime.saveable.rememberSaveable(stateSaver=TextFieldValue.Saver) {mutableStateOf(TextFieldValue(""))}
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun finishName() { keyboard?.hide(); editing=null }
     val book=state.book
-    DropdownMenu(expanded=expanded,onDismissRequest=onDismiss,
+    DropdownMenu(expanded=expanded,onDismissRequest={if(editing!=null) finishName() else onDismiss()},
         modifier=Modifier.width(350.dp).heightIn(max=520.dp).background(Panel)) {
         OutlinedTextField(state.query,model::searchPlaces,placeholder={Text("Search places",fontSize=14.sp)},singleLine=true,
             modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
@@ -692,20 +724,25 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
             text={Text("Current location",color=if(book.selectedId==CURRENT_LOCATION) Accent else Paper,fontSize=15.sp)},
             leadingIcon={Glyph("now",Accent)},
             trailingIcon={if(state.locating) CircularProgressIndicator(Modifier.size(18.dp),color=Accent,strokeWidth=2.dp)})
-        if(state.locationError!=null) {
-            Text(state.locationError,color=Amber,fontSize=12.sp,modifier=Modifier.padding(horizontal=16.dp,vertical=6.dp))
-            val context=LocalContext.current
-            if(!hasLocationPermission(context)) TextButton(onClick={
-                onDismiss()
-                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:${context.packageName}")))
-            }) {Text("App permissions",fontSize=12.sp)}
-        }
+        state.locationError?.let { Box(Modifier.padding(horizontal=16.dp)) {LocationRecovery(it,onRecover)} }
         HorizontalDivider(color=Line,modifier=Modifier.padding(vertical=4.dp))
         val query=state.query.trim()
-        book.ordered().filter {it.id==book.favouriteId || query.isEmpty() ||
+        book.ordered().filter {it.id==editing || it.id==book.favouriteId || query.isEmpty() ||
             it.point.name.contains(query,true) || it.detail.contains(query,true)}.forEach {place ->
-            DropdownMenuItem(onClick={model.selectPlace(place.id);onDismiss()},
+            key(place.id) { if(editing==place.id) {
+                val focus=remember {FocusRequester()}
+                val rowKeyboard=LocalSoftwareKeyboardController.current
+                Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
+                    OutlinedTextField(name,{name=it.copy(text=it.text.take(60));model.renamePlace(place.id,name.text)},singleLine=true,
+                        label={Text("Place name")},isError=name.text.isBlank(),
+                        modifier=Modifier.fillMaxWidth().focusRequester(focus),
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                        keyboardActions=KeyboardActions(onDone={if(name.text.isNotBlank()) finishName()}),
+                        trailingIcon={TextButton(onClick={finishName()},enabled=name.text.isNotBlank()) {Text("Done")}})
+                    if(book.places.size>1) TextButton(onClick={model.removePlace(place.id);editing=null}) {Text("Delete place",color=Amber)}
+                }
+                LaunchedEffect(Unit) {focus.requestFocus(); rowKeyboard?.show()}
+            } else DropdownMenuItem(onClick={model.selectPlace(place.id);onDismiss()},
                 text={Column {
                     Text(place.point.name,color=if(book.selectedId==place.id) Accent else Paper,fontSize=15.sp,
                         maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -714,9 +751,9 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
                 }},trailingIcon={Row {
                     IconAction("star","Make ${place.point.name} favourite",{model.favouritePlace(place.id)},if(place.id==book.favouriteId) Amber else Quiet)
                     IconAction("edit","Edit ${place.point.name}",{
-                        editing=place;name=place.point.name;onDismiss()
+                        editing=place.id;name=TextFieldValue(place.point.name,TextRange(0,place.point.name.length))
                     },Quiet)
-                }})
+                }}) }
         }
         if(query.length>=2) {
             HorizontalDivider(color=Line,modifier=Modifier.padding(vertical=4.dp))
@@ -739,15 +776,6 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
             }
         }
         Text("Place search · Open-Meteo / GeoNames",color=Quiet,fontSize=10.sp,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
-    }
-    editing?.let {place ->
-        AlertDialog(onDismissRequest={editing=null},containerColor=Panel,title={Text("Edit place")},
-            text={OutlinedTextField(name,{name=it.take(60)},label={Text("Name")},singleLine=true)},
-            confirmButton={TextButton(onClick={model.renamePlace(place.id,name);editing=null},enabled=name.isNotBlank()) {Text("Save")}},
-            dismissButton={Row {
-                if(book.places.size>1) TextButton(onClick={model.removePlace(place.id);editing=null}) {Text("Delete",color=Amber)}
-                TextButton(onClick={editing=null}) {Text("Cancel")}
-            }})
     }
 }
 

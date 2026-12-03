@@ -46,6 +46,18 @@ data class NotificationCueRules(val glovesBelow: Int = 10, val coatBelow: Int = 
     }
 }
 
+/** Editor history contains content only. Delivery opt-in, clock, generations, due dates
+ * and send requests are deliberately outside this value; Undo uses the normal save path. */
+data class NotificationContent(val layout: NotificationLayout, val cues: NotificationCueRules,
+    val catchRain: Boolean, val rainStart: Int, val rainEnd: Int) {
+    fun applyTo(current: DailyForecastSettings) = current.copy(layout=layout, cues=cues,
+        catchRain=catchRain, rainStart=rainStart, rainEnd=rainEnd)
+    companion object {
+        fun of(settings: DailyForecastSettings) = NotificationContent(settings.notificationLayout(),
+            settings.cues, settings.catchRain, settings.rainStart, settings.rainEnd)
+    }
+}
+
 data class NotificationLayout(val slots: List<NotificationObject?>, val expanded: List<NotificationObject> = emptyList()) {
     init { require(slots.size == 6 && expanded.size <= 20) }
     val objects: List<NotificationObject> get() = slots.filterNotNull() + expanded

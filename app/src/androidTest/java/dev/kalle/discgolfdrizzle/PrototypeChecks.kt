@@ -16,6 +16,7 @@ class PrototypeChecks: Instrumentation() {
     private var layoutOnly = false
     private var weatherIconsOnly = false
     private var editorOnly = false
+    private var recoveryOnly = false
     private var wakeupMode: String? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -23,10 +24,18 @@ class PrototypeChecks: Instrumentation() {
         layoutOnly = arguments?.getString("suite") == "notification-layout"
         weatherIconsOnly = arguments?.getString("suite") == "weather-icons"
         editorOnly = arguments?.getString("suite") == "notification-editor"
+        recoveryOnly = arguments?.getString("suite") == "location-recovery"
         wakeupMode = arguments?.getString("suite")?.takeIf { it == "wakeup-arm" || it == "wakeup-disarm" }
         start()
     }
     override fun onStart() {
+        if (recoveryOnly) {
+            try {
+                val passed = LocationRecoveryChecks.run(this)
+                finish(0, Bundle().apply { putString("result", "$passed location recovery/editor checks passed") })
+            } catch (e: Throwable) { finish(1, Bundle().apply { putString("error", e.stackTraceToString()) }) }
+            return
+        }
         if (editorOnly) {
             try {
                 val passed = NotificationEditorChecks.run(this)

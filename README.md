@@ -89,7 +89,9 @@ Alternatively pass `-PmetContact=...` to Gradle. An explicitly empty value disab
 
 ## Status and limits
 
-Current version: **0.1.16** (code **17**). This is a working personal prototype with documented gaps, not a claim that every acceptance scenario has passed.
+Current version: **0.1.17** (code **18**). This is a working personal prototype with documented gaps, not a claim that every acceptance scenario has passed.
+
+Location recovery now offers the action for its cause, saved names edit within the picker, and notification content has local Undo with Move/Swap/Copy targets on the existing arrangement. [Configuration verification](docs/CONFIGURATION_RECOVERY_VERIFICATION.md) records the focused checks and phone-review limits. Build and Run instructions above are unchanged; the public release download remains the last published version until a new release is published.
 
 - **No live rain-arrival prediction:** radar playback works, but clear/no-data interpretation is not sufficiently verified to enable automatic movement or arrival claims. The synthetic-tested estimator remains disconnected from live radar.
 - A daily precipitation percentage is the **highest hourly chance**, not a combined day or disc-golf-session probability. Missing data is never silently treated as dry weather.
@@ -102,3 +104,9 @@ See [release verification](docs/PUBLIC_RELEASE_VERIFICATION.md), [implementation
 Issues and focused pull requests are welcome. Preserve the distinctions between forecast, probability, observed radar and inferred motion, and include relevant checks with behavior changes. Signing keys, local configuration and generated caches do not belong in commits.
 
 Code and project artwork are available under the **[MIT license](LICENSE)**. Third-party dependencies and weather data retain their own licenses. Contact: **[cloudbreak.contact@gmail.com](mailto:cloudbreak.contact@gmail.com)**.
+
+## Latest update — 3 December 2026
+
+Cause-specific location recovery, notification Undo, arrangement Move/Swap/Copy and inline saved-place renaming.
+
+[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk) · [Changes and verification](docs/RELEASE-2026-12-03.md)

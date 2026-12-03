@@ -56,4 +56,21 @@ class NotificationEditingTest {
         assertEquals(listOf(time, rain), edited.expanded)
         assertEquals(before.slots, edited.slots)
     }
+    @Test fun undoContentKeepsLatestDeliverySettings() {
+        val original = DailyForecastSettings(layout=layout())
+        val snapshot = NotificationContent.of(original)
+        val edited = original.copy(layout=layout().transfer(0, 5, true), enabled=true, minuteOfDay=510)
+        val restored = snapshot.applyTo(edited)
+        assertEquals(layout(), restored.notificationLayout())
+        assertTrue(restored.enabled)
+        assertEquals(510, restored.minuteOfDay)
+    }
+    @Test fun undoRestoresClearedResetAndChangedObjectsWithCompleteOptions() {
+        val original = DailyForecastSettings(layout=layout(), cues=NotificationCueRules(wetMm=12), rainStart=420)
+        val snapshot = NotificationContent.of(original)
+        val cleared = original.copy(layout=layout().edit(0, null).edit(6, rain.copy(type=NotificationObjectType.WIND)))
+        assertEquals(NotificationContent.of(original), NotificationContent.of(snapshot.applyTo(cleared)))
+        val reset = original.copy(layout=NotificationLayout.defaults(), cues=NotificationCueRules(), rainStart=0)
+        assertEquals(NotificationContent.of(original), NotificationContent.of(snapshot.applyTo(reset)))
+    }
 }

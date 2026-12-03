@@ -49,6 +49,8 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
     var help by remember { mutableStateOf(false) }
     var deliveryHelp by remember { mutableStateOf(false) }
     var exactAllowed by remember { mutableStateOf(ForecastNotifications.exactAlarmsAllowed(context)) }
+    val history = remember { mutableStateListOf<NotificationContent>() }
+    var undoRevision by remember { mutableIntStateOf(0) }
 
     var sendAfterPermission by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
@@ -81,7 +83,19 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
             if (sendNow) ForecastNotifications.enqueue(context) else ForecastNotifications.save(context, settings.copy(enabled = true))
         } else permissionDenied = true
     }
-    fun update(value: DailyForecastSettings) { settings = value; ForecastNotifications.save(context, value) }
+    fun update(value: DailyForecastSettings) {
+        val before = NotificationContent.of(settings)
+        if (before != NotificationContent.of(value)) {
+            history.add(before)
+            if (history.size > 30) history.removeAt(0)
+        }
+        settings = value; ForecastNotifications.save(context, value)
+    }
+    fun undo() {
+        if (history.isEmpty()) return
+        val value = history.removeAt(history.lastIndex).applyTo(ForecastNotifications.settings(context))
+        settings = value; ForecastNotifications.save(context, value); undoRevision++
+    }
     val notificationDescription = stringResource(R.string.forecast_notification)
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +127,7 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
     Spacer(Modifier.height(16.dp))
     val day = Instant.ofEpochSecond(state.clock).atZone(weatherZone).toLocalDate()
     val preview = dailyForecastText(state.forecast, settings, day, state.clock, pointName = book.point.name, nowcast = state.nowcast)
-    NotificationLayoutEditor(settings, preview, ::update)
+    NotificationLayoutEditor(settings, preview, ::update, history.isNotEmpty(), ::undo, undoRevision)
     val visibleParts = settings.calloutParts()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

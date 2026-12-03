@@ -282,8 +282,8 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
             }
         }
     }
-    fun locationDenied() {
-        locationMutable.update {it.copy(locating=false,locationError="Location permission is off. Allow it in app settings or choose a saved place.")}
+    fun locationDenied(canRequest: Boolean = true) {
+        locationMutable.update {it.copy(locating=false,locationError=if(canRequest) LocationIssue.PERMISSION else LocationIssue.APP_PERMISSION)}
     }
     fun useCurrentLocation() {
         cancelLocation()
@@ -296,9 +296,20 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
                 saveLocations(locations.value.book.current(Point("Current location",fix.latitude,fix.longitude),fix.time/1000))
                 locationMutable.update {it.copy(locating=false,locationError=null)}
             } catch(_: TimeoutCancellationException) {
-                locationMutable.update {it.copy(locating=false,locationError="Couldn’t get a location fix. Try again or choose a saved place.")}
+                val issue = when {
+                    !hasLocationPermission(getApplication()) -> LocationIssue.PERMISSION
+                    !getApplication<Application>().getSystemService(android.location.LocationManager::class.java).isLocationEnabled -> LocationIssue.SERVICES
+                    else -> LocationIssue.TIMEOUT
+                }
+                locationMutable.update {it.copy(locating=false,locationError=issue)}
             } catch(e: CancellationException) {throw e} catch(e: Exception) {
-                locationMutable.update {it.copy(locating=false,locationError=e.message ?: "Location unavailable")}
+                android.util.Log.w("CloudbreakLocation", "Foreground location fix failed", e)
+                val issue = when {
+                    !hasLocationPermission(getApplication()) -> LocationIssue.PERMISSION
+                    e is PhoneLocationException -> e.issue
+                    else -> LocationIssue.UNAVAILABLE
+                }
+                locationMutable.update {it.copy(locating=false,locationError=issue)}
             }
         }
     }

@@ -25,13 +25,13 @@ fun hasLocationPermission(context: Context): Boolean =
 /** A bounded foreground fix, cancelled on backgrounding or choosing another place. */
 @SuppressLint("MissingPermission")
 suspend fun phoneLocation(context: Context): Location = withContext(Dispatchers.Main.immediate) {
-    check(hasLocationPermission(context)) {"Allow location access to use Current location"}
+    if (!hasLocationPermission(context)) throw PhoneLocationException(LocationIssue.PERMISSION)
     val manager=context.getSystemService(LocationManager::class.java)
-    check(manager.isLocationEnabled) {"Turn on the phone’s location, then try again"}
+    if (!manager.isLocationEnabled) throw PhoneLocationException(LocationIssue.SERVICES)
     val fine=context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
     val providers=manager.getProviders(true).filter {it==LocationManager.NETWORK_PROVIDER ||
         (fine && it==LocationManager.GPS_PROVIDER) || (Build.VERSION.SDK_INT>=31 && it==LocationManager.FUSED_PROVIDER)}
-    check(providers.isNotEmpty()) {"No location provider available; enable location or choose a saved place"}
+    if (providers.isEmpty()) throw PhoneLocationException(LocationIssue.UNAVAILABLE)
     withTimeout(25_000) {
         suspendCancellableCoroutine { continuation ->
             val cancellations=mutableListOf<CancellationSignal>()
@@ -67,7 +67,12 @@ suspend fun phoneLocation(context: Context): Location = withContext(Dispatchers.
                 } catch(_: SecurityException) {} catch(_: IllegalArgumentException) {}
             }
             if(requested==0 && continuation.isActive) {
-                clean(); continuation.resumeWithException(IllegalStateException("Location unavailable; check the phone’s location permission"))
+                val issue = when {
+                    !hasLocationPermission(context) -> LocationIssue.PERMISSION
+                    !manager.isLocationEnabled -> LocationIssue.SERVICES
+                    else -> LocationIssue.UNAVAILABLE
+                }
+                clean(); continuation.resumeWithException(PhoneLocationException(issue))
             }
         }
     }
