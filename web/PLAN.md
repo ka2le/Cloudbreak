@@ -23,6 +23,6 @@ Latest executed evidence: [Android parity verification](verification/parity/RESU
 - [x] Complete fresh sequential alignment and cleanup, then bounded follow-ups against the actual native captures and callers.
 - [x] Save 19 original native PNGs with stable/diagnostic distinctions and indexed provenance in the [local reference inventory](<E:/Codex/App UI Reference/cloudbreak/README.md>).
 - [x] Final real-provider owned-browser journey, actual fullscreen/Shift+F/exit state, Back, backup file round-trip, responsive drafts and offline reopening. No page errors; 20 focused tests, syntax checks and static assembly passed.
-- [ ] Publish and verify the scoped Pages corrections, then record the live-origin result.
+- [x] Publish web-only runtime commit `659ae1b`; Pages [run 47321774643](https://github.com/ka2le/Cloudbreak/actions/runs/47321774643) build/deploy succeeded. Fresh owned Chromium verified the live forecast, native sheets/fullscreen, radar worker/images, Swedish geocoding, inline edit/favourite/reload and isolated worker scope without page errors.
 
 The user explicitly authorizes this follow-up's task-owned Android emulator and durable captures. No physical phone operation or Android source change is included.

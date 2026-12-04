@@ -44,4 +44,8 @@ Scheduled Android notifications/jobs and unverified rain-motion estimates remain
 
 ## Publication
 
-The scoped correction is ready for the existing GitHub Pages workflow. The production URL remains https://ka2le.github.io/Cloudbreak/. Publication status and the live-origin check will be recorded after deployment completes.
+**Published and verified:** [Cloudbreak](https://ka2le.github.io/Cloudbreak/). Runtime commit `659ae1bf76aafac966d3f4aa46ce7dc13a4a189b`, recovery branch `codex/cloudbreak-web-parity`. The GitHub-created tree exactly matched the reviewed local Git tree `8928070e7697916c864d70bfcfee666757864d62`; its diff changes only 20 `web/**` paths. Normal checkout HEAD/index and unrelated native work were preserved.
+
+[Pages run 47321774643](https://github.com/ka2le/Cloudbreak/actions/runs/47321774643) completed both build and deploy successfully, including weather contracts, static assembly and Pages artifact/deployment steps. Existing repository visibility and hosting/workflow conventions were retained.
+
+At **11:06 UTC / 12:06 Stockholm, 4 December 2026**, a fresh owned Chromium context at the actual production URL passed: real forecast and Hour/Day; native partial Settings and actual granted fullscreen entry/exit/state; real SMHI images/worker under the repository subpath; real Swedish Knivsta search; favourite/direct rename to generic Practice park and last-selection reload; service-worker scope exactly `/Cloudbreak/`. No page errors were recorded. Nine original production comparison PNGs are indexed in the local reference library. Runtime files remain at the verified commit; handoff documentation is maintained separately.
