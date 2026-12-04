@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateBook,parseBackup,exportBook,mergeBooks,DEFAULT_PLACE,fetchJSON,cachedResponse} from '../storage.js';
 const book=()=>({places:[{...DEFAULT_PLACE}],selected:'uppsala',favourite:'uppsala',current:null,query:'Stock',drafts:{uppsala:''}});
-test('portable backup retains custom names, favourite, last selection and unfinished drafts',()=>{const b=book();b.places[0].name='Home';assert.deepEqual(parseBackup(JSON.stringify(exportBook(b))),b);});
+test('portable backup retains custom names, place detail, favourite, last selection and unfinished drafts',()=>{const b=book();b.places[0].name='Home';b.places[0].detail='Uppsala County, Sweden';assert.deepEqual(parseBackup(JSON.stringify(exportBook(b))),b);});
 test('import validates point ranges, IDs, foreign formats and empty books',()=>{assert.throws(()=>parseBackup('{"app":"Other","version":1}'));const b=book();b.places[0].lat=95;assert.throws(()=>validateBook(b));assert.throws(()=>validateBook({...book(),places:[]}));});
 test('merging a backup deduplicates coordinates and preserves active selection and names',()=>{const b=book(),incoming=book();incoming.places[0].name='Renamed elsewhere';incoming.places.push({id:'s',name:'Stockholm',lat:59.3,lon:18.1});const merged=mergeBooks(b,incoming);assert.equal(merged.places.length,2);assert.equal(merged.places[0].name,'Uppsala');assert.equal(merged.selected,'uppsala');assert.equal(merged.query,'Stock');});
 test('provider cache deduplicates requests, honors expiry and does not replace valid body after parse failure',async()=>{

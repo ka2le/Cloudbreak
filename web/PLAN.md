@@ -2,6 +2,10 @@
 
 Own scope: `web/**` and `.github/workflows/cloudbreak-web-pages.yml`; native Android edits remain owned by their existing tasks.
 
+Latest executed evidence: [Android parity verification](verification/parity/RESULTS.md). The initial implementation checklist below is historical; the follow-up resolves its fullscreen/file-picker limits.
+
+## Initial implementation — historical
+
 - [x] Inspect Android reference, current docs and dirty workspace; preserve its native interactions/data semantics.
 - [x] Implement static forecast, places, solar, radar/nowcast and browser-local recovery/backup flows.
 - [x] Run focused weather/cache/backup/offline-worker tests and static artifact assembly (20 checks passed).
@@ -10,4 +14,15 @@ Own scope: `web/**` and `.github/workflows/cloudbreak-web-pages.yml`; native And
 - [x] Final browser journey, persistence, compact/window transitions, focused edit/Undo/focus checks. Fullscreen refusal handled; file-chooser test blocked by extension file-access configuration. See verification/RESULTS.md for exact limits.
 - [x] Publish web-only source/workflow to the existing public repository. GitHub Actions run 47298836335 build/deploy succeeded; https://ka2le.github.io/Cloudbreak/ verified with real forecast/search/radar/nowcast and reload.
 
-No Android build, emulator, APK or physical-phone operation belongs to this website-only task.
+## Android parity follow-up — 4 December 2026
+
+- [x] Preserve comparison point: deployed source `9a30996ba2d1f6ea2c29446793a2d6e9d965dbc3`.
+- [x] Match header, chart density/relationships, bottom navigation and settings flow against current Android callers.
+- [x] Use isolated Chromium for actual fullscreen entry/exit, real API weather/search/radar, backup download/import and offline reopening.
+- [x] Inspect the running 0.1.17 app on the exclusively leased emulator: swipes, Hour/Day, sheet expansion/Back, radar, public place search/favourite/rename/Done and reopening.
+- [x] Complete fresh sequential alignment and cleanup, then bounded follow-ups against the actual native captures and callers.
+- [x] Save 19 original native PNGs with stable/diagnostic distinctions and indexed provenance in the [local reference inventory](<E:/Codex/App UI Reference/cloudbreak/README.md>).
+- [x] Final real-provider owned-browser journey, actual fullscreen/Shift+F/exit state, Back, backup file round-trip, responsive drafts and offline reopening. No page errors; 20 focused tests, syntax checks and static assembly passed.
+- [ ] Publish and verify the scoped Pages corrections, then record the live-origin result.
+
+The user explicitly authorizes this follow-up's task-owned Android emulator and durable captures. No physical phone operation or Android source change is included.

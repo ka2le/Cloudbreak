@@ -1,4 +1,8 @@
-# Cloudbreak web verification — 4 December 2026
+# Cloudbreak web verification
+
+**Latest:** [Android-to-web parity, native references and final owned-browser checks](parity/RESULTS.md). The initial implementation record below is historical; its fullscreen/file-chooser limitations were resolved by the later isolated-browser checks, and actual Android inspection is recorded in the latest report.
+
+## Initial implementation — 4 December 2026
 
 ## Focused automated checks
 

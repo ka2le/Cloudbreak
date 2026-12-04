@@ -36,3 +36,11 @@ Scheduled Android daily notifications/background jobs have no static-web equival
 Data credit and license links are available in Settings → Data sources. This is a low-volume personal, non-commercial site using Open-Meteo/GeoNames, SMHI and MET Norway; provider availability and CORS can change independently. Direct provider requests transmit the browser IP and selected coordinates to those providers. Public contact: cloudbreak.contact@gmail.com.
 
 See [verification/RESULTS.md](verification/RESULTS.md) for executed checks and remaining browser/device limitations.
+
+## Android parity references
+
+The December 2026 follow-up uses the actual Cloudbreak 0.1.17 Android UI as its authority. Header Hour/Day controls remain beside the location; the bottom row follows Android's Refresh, Forecast/Radar, Now arrangement. Settings opens as a bottom sheet, with separate sources/history views. Fullscreen is one action in Settings, with Shift+F and browser-exit state handling. Browser data backup remains available under Settings → Browser data.
+
+Durable full-resolution Android truth and web before/after captures, reproduction steps and provenance are indexed at [Cloudbreak UI references](<E:/Codex/App UI Reference/cloudbreak/README.md>). Future portfolio work should use that inventory and retain its capture date, place and provider attribution; captured weather is historical, not a current forecast.
+
+The website's narrow verification harness is in `verification/parity/`. `journey.mjs` uses a fresh isolated Chromium context with real APIs; it never attaches to a personal browser. The Android helper targets only `emulator-5610` and requires the shared exclusive capture lease. These local developer harnesses are excluded from the static Pages artifact.
