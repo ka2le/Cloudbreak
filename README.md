@@ -4,7 +4,7 @@ A small native Android weather app for finding time to play disc golf around Upp
 
 **[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk)** · [All releases](https://github.com/ka2le/Cloudbreak/releases) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-Android 9 or newer · APK about **10.8 MB**. No account, ads, analytics, subscription, or app backend.
+Android 9 or newer · APK about **11.3 MB**. No account, ads, analytics, subscription, or app backend.
 
 <p>
   <img src="docs/screenshots/civil-dusk-hour.png" alt="Hourly precipitation, temperature and wind for Uppsala" width="270">
@@ -91,7 +91,7 @@ Alternatively pass `-PmetContact=...` to Gradle. An explicitly empty value disab
 
 Current version: **0.1.17** (code **18**). This is a working personal prototype with documented gaps, not a claim that every acceptance scenario has passed.
 
-Location recovery now offers the action for its cause, saved names edit within the picker, and notification content has local Undo with Move/Swap/Copy targets on the existing arrangement. [Configuration verification](docs/CONFIGURATION_RECOVERY_VERIFICATION.md) records the focused checks and phone-review limits. Build and Run instructions above are unchanged; the public release download remains the last published version until a new release is published.
+Location recovery now offers the action for its cause, saved names edit within the picker, and notification content has local Undo with Move/Swap/Copy targets on the existing arrangement. [Configuration verification](docs/CONFIGURATION_RECOVERY_VERIFICATION.md) records the focused checks and phone-review limits. The public [0.1.17 release](https://github.com/ka2le/Cloudbreak/releases/tag/v0.1.17) was verified current on 4 December 2026: the downloaded APK matches the local share build and current Android source, retaining the original signing certificate. Build and Run instructions above are unchanged.
 
 - **No live rain-arrival prediction:** radar playback works, but clear/no-data interpretation is not sufficiently verified to enable automatic movement or arrival claims. The synthetic-tested estimator remains disconnected from live radar.
 - A daily precipitation percentage is the **highest hourly chance**, not a combined day or disc-golf-session probability. Missing data is never silently treated as dry weather.
