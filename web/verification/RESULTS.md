@@ -34,17 +34,23 @@ Final rendered checks after both passes:
 - Marking Stockholm favourite reordered it ahead of Uppsala while retaining focus on its star; the favourite remained visible through an unrelated query.
 - Fullscreen help appeared on the info control with touch/keyboard/exit instructions, including inside the modal dialog.
 - Browsing to the next day produced identical horizontal offsets in all three panels (1376 px at the inspected desktop width). Hour/Day then rendered four local day columns with `% max/h`; Now returned to the current day.
-- Export invoked the browser download and showed its completion notice, but the automation download event timed out and no receipt could be verified. The downloads page was blocked by browser policy; that restriction was respected.
+- Export requested a browser download and showed its completion notice, but the automation download event timed out and no receipt could be verified. The downloads page was blocked by browser policy; that restriction was respected.
 - A disposable valid backup file was offered through the real file chooser. Automated file selection was blocked because the Chrome ChatGPT extension lacks **Allow access to file URLs**. The setting was not changed. The import model/merge/draft contracts passed automated tests; a real browser file round-trip remains unverified.
 
 No Android emulator, APK build, phone operation or unrelated audit was performed for this website-only work. Temporary responsive viewport overrides were reset and the disposable backup file was removed.
 
 ## Remaining verification
 
-Live Pages loading/deployment result; real backup file round-trip with the extension file-access setting enabled or manual file selection; current-location permission/fix behavior on a real phone; successful fullscreen/exit on a browser granting activation; actual browser offline reopening. Offline routing/cache contracts are tested automatically, but that is distinct from a real network-disabled browser test.
+Real backup file round-trip with the extension file-access setting enabled or manual file selection; current-location permission/fix behavior on a real phone; successful fullscreen/exit on a browser granting activation; actual browser offline reopening. Offline routing/cache contracts are tested automatically, but that is distinct from a real network-disabled browser test.
 
 ## Publication
 
 Source recovery branch: `codex/cloudbreak-web-pages`, implementation/alignment commit `2814358d624d5a8b1bdde879efef0dd0535b1733`. It adds only `web/**` and the website workflow to the existing public repository tree. Native uncommitted changes are untouched and unstaged. Pages source was explicitly observed as disabled before selecting GitHub Actions, and its saved-source success was verified.
 
-Production deployment pending final cleanup/checks. The target URL is `https://ka2le.github.io/Cloudbreak/`; it is not yet a claim of a live deployment.
+**Production verified:** https://ka2le.github.io/Cloudbreak/
+
+Runtime source commit: `f2876ac27557cd01f49e04ed543725ebe6f5f6d0`. GitHub Actions [run 47298836335](https://github.com/ka2le/Cloudbreak/actions/runs/47298836335) completed both **build** and **deploy** successfully. Its Check weather contracts, Build static files, Configure Pages, Upload artifact and Deploy static website steps all succeeded.
+
+The production URL opened as Cloudbreak and displayed actual Open-Meteo Uppsala weather, real solar times and the 72-hour chart. Real SMHI radar observations and the separate MET point nowcast loaded successfully from the published origin, including the relative worker/assets under `/Cloudbreak/`. A real Knivsta search returned region-disambiguated results. Hour/Day showed `% max/h`, reload reopened Uppsala and the browser console captured no warnings/errors on this path. Compact production radar was inspected, viewport override reset and the live tab retained as the deliverable. Public-origin fullscreen requests were also refused and handled gracefully; no successful fullscreen claim is made.
+
+The GitHub comparison against the original remote main showed only the 23 allowlisted website/workflow paths added. Repository visibility stayed public. No Android changes, APKs, keys, credentials, personal backups or diagnostic dumps were staged or published by this task. Browser-local test data was never committed. Local checkout HEAD/native dirty files were preserved; remote commits were made using the connected GitHub account because the local CLI token was invalid.

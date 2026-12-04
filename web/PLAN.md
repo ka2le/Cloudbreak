@@ -8,6 +8,6 @@ Own scope: `web/**` and `.github/workflows/cloudbreak-web-pages.yml`; native And
 - [x] Validate actual browser calls for Open-Meteo forecast/geocoding, SMHI dated listing/PNG images and MET nowcast.
 - [x] Complete independent host alignment and separate cleanup. Child browser tools unavailable; the primary agent performed final rendered checks.
 - [x] Final browser journey, persistence, compact/window transitions, focused edit/Undo/focus checks. Fullscreen refusal handled; file-chooser test blocked by extension file-access configuration. See verification/RESULTS.md for exact limits.
-- [ ] Publish web-only source/workflow to the existing public repository and verify live GitHub Pages URL.
+- [x] Publish web-only source/workflow to the existing public repository. GitHub Actions run 47298836335 build/deploy succeeded; https://ka2le.github.io/Cloudbreak/ verified with real forecast/search/radar/nowcast and reload.
 
 No Android build, emulator, APK or physical-phone operation belongs to this website-only task.
