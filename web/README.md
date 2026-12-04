@@ -1,0 +1,38 @@
+# Cloudbreak web
+
+Static browser version of Cloudbreak, published from this directory to **https://ka2le.github.io/Cloudbreak/**. The native Android project and signing identity are independent of this website.
+
+## Run and publish
+
+Node 24 (no npm dependencies or API keys):
+
+```powershell
+npm start --prefix web
+# Open http://127.0.0.1:4347/Cloudbreak/
+npm test --prefix web
+npm run build --prefix web
+```
+
+The server is development-only. Production consists only of the allowlisted files in `web/dist`. The `Cloudbreak website` Actions workflow tests, builds and deploys that directory to GitHub Pages when web files change on `main`. The repository Pages source is GitHub Actions. No Android files, APKs, credentials, local caches, test output, or personal backups enter the Pages artifact.
+
+All URLs are relative to the project path. The manifest and service worker use `./` scope. The service worker caches only this project's shell; it never handles another app's paths or background weather jobs. Shell updates are network-first, with an offline fallback after a successful visit. No SPA routing or rewrite server is needed.
+
+## Working scope
+
+- Real Open-Meteo forecasts and GeoNames place lookup; saved places, one favourite, inline rename/delete/undo, last-choice reopening. Uppsala opens without location permission.
+- Foreground Current location only after selection; a bounded browser fix retains the last usable forecast and point on failure. Browser permission/service recovery is explained at the point of failure.
+- Shared hourly/daily precipitation, temperature, wind and gust charts, tap inspection, keyboard navigation, return to now, day browsing. Opening shows the previous hour and current hour. Amounts/chances/gusts use preceding-hour intervals while temperature/weather/mean wind use instantaneous samples. Daily chance is `max/h`, partial fields use `*`, missing values stay unknown. Stockholm 23/25-hour days retain distinct UTC identities.
+- Open-Meteo sunrise/sunset and locally calculated NOAA/Meeus civil dusk; no event is invented for polar/no-crossing conditions.
+- Real SMHI `comp` PNG observations: approximately 300 km context, projected place/city markers, grid north, 50 km scale, observation timestamps, playback/scrubbing/latest. Known opaque echo colours are recoloured off the main thread; original PNGs are retained in a bounded project-specific browser cache. Canvas enlargement is smooth. Browser radar processing needs workers, OffscreenCanvas and createImageBitmap; failures leave forecast usable.
+- Separate fresh/covered MET Norway point rate strip (mm/h), with Origin identification and expiry-aware simple requests. No custom User-Agent or preflight headers.
+- Per-provider response cache, last-good offline forecasts, exact source/fetch/valid timestamps behind settings, bounded actual distinct forecast history and same-time comparisons. Foreground-only refresh and request deduplication; failed responses never replace good cached bodies. The manual refresh respects provider cache floors and rate-limit cooldowns.
+- Browser-local places and incomplete name/search drafts use `cloudbreak.web.v1.*` storage. Portable JSON export/import merges saved places without overwriting existing names or selection; backups include any saved actual location fix and should be kept private. No automatic phone or cross-device synchronization.
+- Discoverable fullscreen under Settings, Alt+F, state updates and exit handling, plus unsupported/refused-browser feedback. Responsive portrait, landscape and desktop layouts retain drafts and browsing position.
+
+## Intentional limits
+
+Scheduled Android daily notifications/background jobs have no static-web equivalent here and are omitted. No server, worker service, CORS proxy, account, analytics, ads, paid API, simulated live data or model training is used. SMHI legacy clear/no-data encoding remains ambiguous, so local rain motion/arrival/intensity analysis stays disabled, as in the Android prototype. The regional radar is Swedish coverage; forecasts and saved-place search are broader, while all displayed times remain Europe/Stockholm.
+
+Data credit and license links are available in Settings → Data sources. This is a low-volume personal, non-commercial site using Open-Meteo/GeoNames, SMHI and MET Norway; provider availability and CORS can change independently. Direct provider requests transmit the browser IP and selected coordinates to those providers. Public contact: cloudbreak.contact@gmail.com.
+
+See [verification/RESULTS.md](verification/RESULTS.md) for executed checks and remaining browser/device limitations.

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1417">
+  <meta name="description" content="Browse real hourly weather and Swedish radar observations. Personal saved places, no account.">
+  <title>Cloudbreak</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="place-toggle" class="place-toggle" aria-expanded="false" aria-controls="places"><span id="place-name">Uppsala</span><span data-icon="down"></span></button>
+    <span id="week" class="quiet week"></span>
+    <div class="scale" role="group" aria-label="Forecast scale">
+      <button id="hour" aria-pressed="true"><span data-icon="clock"></span><small>Hour</small></button>
+      <button id="day" aria-pressed="false"><span data-icon="calendar"></span><small>Day</small></button>
+    </div>
+    <button id="settings-toggle" class="icon-button" aria-label="Settings and data sources"><span data-icon="settings"></span></button>
+  </header>
+  <section id="places" class="places" aria-label="Places" hidden>
+    <div class="search-row"><input id="place-search" type="search" placeholder="Search places" aria-label="Search places" maxlength="100" autocomplete="off"><button id="places-close" class="icon-button" aria-label="Close places"><span data-icon="close"></span></button></div>
+    <button id="current-location" class="location-row"><span data-icon="locate"></span><span>Current location</span><span id="locating" class="quiet"></span></button>
+    <p id="location-error" class="notice" role="status" hidden></p>
+    <div id="saved-places"></div>
+    <div id="search-results" aria-live="polite"></div>
+    <p id="place-undo" hidden></p>
+  </section>
+  <p id="location-notice" class="notice location-notice" role="status" hidden></p>
+  <p id="storage-notice" class="notice" role="status" hidden></p>
+  <p id="forecast-notice" class="notice" role="status" hidden></p>
+  <main>
+    <section id="forecast-view" aria-label="Forecast">
+      <div id="empty-forecast" class="empty" role="status">Loading forecast…</div>
+      <div id="charts" hidden>
+        <section class="panel precipitation" aria-label="Precipitation">
+          <div class="legend"><span><i class="chance-key"></i>Chance <span id="chance-unit">%</span></span><span><i class="amount-key"></i><span id="amount-unit">Rain, mm</span></span></div>
+          <div id="day-context" class="day-context"></div>
+          <div id="rain-scroll" class="chart-scroll" tabindex="0" aria-label="Hourly precipitation; scroll to browse, or use left and right arrow keys"><div id="rain-chart" class="chart-content"></div></div>
+        </section>
+        <section class="panel" aria-label="Temperature">
+          <div class="legend"><span>Temperature, °C</span><span id="temperature-key" class="quiet"></span></div>
+          <div id="temperature-scroll" class="chart-scroll" tabindex="0" aria-label="Temperature, synchronized with precipitation"><div id="temperature-chart" class="chart-content"></div></div>
+        </section>
+        <section class="panel" aria-label="Wind">
+          <div class="legend"><span>Wind, m/s</span><span class="quiet">Gusts <span class="gust-key">—</span></span></div>
+          <div id="wind-scroll" class="chart-scroll" tabindex="0" aria-label="Wind, synchronized with precipitation"><div id="wind-chart" class="chart-content"></div></div>
+        </section>
+        <div id="inspection" class="inspection" hidden></div>
+      </div>
+    </section>
+    <section id="radar-view" aria-label="Regional radar observations" hidden>
+      <div class="radar-head"><span>SMHI observations</span><button id="radar-info" class="icon-button" aria-label="Radar sources and coverage details"><span data-icon="info"></span></button></div>
+      <p id="radar-notice" class="notice" role="status" hidden></p>
+      <div id="radar-map" class="radar-map"><canvas id="radar-canvas" aria-label="Regional Swedish radar map with selected place marker" role="img"></canvas><div id="radar-empty" class="empty">Loading radar observations…</div></div>
+      <div class="radar-caption"><time id="radar-time"></time><span id="radar-ramp"><span>Light</span><i></i><span>Heavy</span></span></div>
+      <div class="radar-controls"><button id="radar-play" class="icon-button" aria-label="Play radar observations"><span data-icon="play"></span></button><input id="radar-range" type="range" min="0" max="0" value="0" aria-label="Radar observation time"><button id="radar-latest" class="icon-button" aria-label="Latest radar observation"><span data-icon="latest"></span></button></div>
+      <section id="nowcast" class="nowcast" aria-label="MET Norway point nowcast"></section>
+    </section>
+  </main>
+  <footer>
+    <nav id="day-nav" class="day-nav" aria-label="Browse days"><button id="previous-day" class="icon-button" aria-label="Previous day"><span data-icon="left"></span></button><span id="visible-day"></span><button id="next-day" class="icon-button" aria-label="Next day"><span data-icon="right"></span></button></nav>
+    <nav class="main-nav" aria-label="Weather views and actions"><button id="forecast-tab" aria-pressed="true"><span data-icon="chart"></span><small>Forecast</small></button><button id="radar-tab" aria-pressed="false"><span data-icon="radar"></span><small>Radar</small></button><span class="nav-gap"></span><button id="return-now"><span data-icon="locate"></span><small>Now</small></button><button id="refresh"><span data-icon="refresh"></span><small>Refresh</small></button></nav>
+  </footer>
+</div>
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="dialog-head"><h1 id="settings-title">Settings</h1><button id="settings-close" class="icon-button" aria-label="Close settings"><span data-icon="close"></span></button></div>
+  <section class="settings-section"><button id="fullscreen" class="text-action" aria-keyshortcuts="Shift+F"><span data-icon="fullscreen"></span><span id="fullscreen-label">Enter fullscreen</span></button><p id="fullscreen-help" class="quiet">Tap to fill the screen. Tap again or press Esc to exit. Keyboard: Shift+F.</p><p id="fullscreen-error" role="status" hidden></p></section>
+  <section class="settings-section"><h2>Browser data</h2><p class="quiet">Places and weather stay in this browser. Export a backup to move them to another device. No automatic phone sync.</p><div class="actions"><button id="export" class="text-action">Export backup</button><label class="text-action file-label">Import backup<input id="import" type="file" accept="application/json,.json"></label></div><div id="import-preview" role="status"></div><p id="backup-status" role="status" hidden></p></section>
+  <details open><summary>Data sources</summary><div id="source-details"></div>
+    <p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Precipitation and gusts are normalized from the preceding hour; temperature, symbols and mean wind remain instantaneous. Day chance means maximum hourly chance, never a probability for the whole day. * means partial data.</p>
+    <p><a href="https://www.smhi.se/data/utforskaren-oppna-data" target="_blank" rel="noreferrer">SMHI open radar data</a> · <a href="https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning" target="_blank" rel="noreferrer">usage conditions</a>. Public comp PNG, SWEREF 99 TM, approximately 2 km pixels. Echo colours are modified to a green–blue ramp; images are smoothly enlarged. Clear and missing coverage remain ambiguous. No live motion, rain arrival or numeric intensity claim is made.</p>
+    <p><a href="https://api.met.no/weatherapi/nowcast/2.0/documentation" target="_blank" rel="noreferrer">MET Norway nowcast</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Separate point precipitation rate in mm/h; usable only with fresh provider data and radar coverage. Browser Origin identifies this low-volume site. Requests respect provider expiry.</p>
+    <p>All times: Europe/Stockholm. Sunrise and sunset: Open-Meteo. The moon marker is calculated civil dusk (Sun 6° below the horizon), using <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" target="_blank" rel="noreferrer">NOAA/Meeus equations</a>; cloud, trees and terrain can reduce usable light. It is not moonrise.</p>
+  </details>
+  <details id="history-details"><summary>Forecast changes</summary><div id="history"></div></details>
+  <details><summary>About Cloudbreak</summary><p>A static, personal weather website. No account, ads, analytics or app backend. Your browser contacts the providers directly; those requests include your IP address and chosen coordinates. Current location is requested only when chosen and is never tracked in the background.</p><p>Scheduled daily notifications and Android background jobs are omitted on the web. Regional motion estimates remain disabled while radar coverage encoding is unverified.</p><p><a href="https://github.com/ka2le/Cloudbreak">Source · MIT</a> · <a href="mailto:cloudbreak.contact@gmail.com">Contact</a></p></details>
+</dialog>
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<noscript><p class="notice">Cloudbreak needs JavaScript to load live weather. Enable JavaScript and reload.</p></noscript>
+</body>
+</html>
