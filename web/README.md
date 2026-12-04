@@ -27,7 +27,7 @@ All URLs are relative to the project path. The manifest and service worker use `
 - Separate fresh/covered MET Norway point rate strip (mm/h), with Origin identification and expiry-aware simple requests. No custom User-Agent or preflight headers.
 - Per-provider response cache, last-good offline forecasts, exact source/fetch/valid timestamps behind settings, bounded actual distinct forecast history and same-time comparisons. Foreground-only refresh and request deduplication; failed responses never replace good cached bodies. The manual refresh respects provider cache floors and rate-limit cooldowns.
 - Browser-local places and incomplete name/search drafts use `cloudbreak.web.v1.*` storage. Portable JSON export/import merges saved places without overwriting existing names or selection; backups include any saved actual location fix and should be kept private. No automatic phone or cross-device synchronization.
-- Discoverable fullscreen under Settings, Alt+F, state updates and exit handling, plus unsupported/refused-browser feedback. Responsive portrait, landscape and desktop layouts retain drafts and browsing position.
+- Discoverable fullscreen under Settings, Shift+F, state updates and exit handling, plus unsupported/refused-browser feedback. Responsive portrait, landscape and desktop layouts retain drafts and browsing position.
 
 ## Intentional limits
 

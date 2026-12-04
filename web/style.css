@@ -9,3 +9,4 @@ dialog{color:var(--paper);background:#161f24;border:1px solid #405461;border-rad
 @media(max-height:520px) and (min-width:600px){header{min-height:64px}.radar-map{height:calc(100dvh - 220px);min-height:190px}footer{left:auto;width:420px;padding-top:0}.day-nav{height:36px}.main-nav{box-shadow:0 8px 32px #000a}.places{top:60px;max-height:calc(100dvh - 72px)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}@keyframes spin{to{transform:rotate(360deg)}}
 .location-row[aria-current=true]{color:var(--accent)}.location-notice{display:flex;align-items:center;justify-content:space-between;gap:12px}.location-notice .text-action{font-size:.8rem;padding:4px 8px;flex-shrink:0;min-height:40px}
+.fullscreen-row{display:flex;align-items:center;gap:4px}.fullscreen-row>.icon-button{color:var(--quiet)}
