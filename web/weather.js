@@ -123,3 +123,15 @@ export function parseRadar(raw) {
   if(raw?.timeZone!=='UTC')throw new Error('Unknown radar timezone');
   return (raw.files||raw.lastFiles||[]).flatMap(f=>{const url=f.formats?.find(v=>v.key==='png')?.link;const t=Date.parse(f.valid?.replace(' ','T')+':00Z')/1000;return finite(t)&&url?.startsWith(RADAR_BASE+'/')&&!url.includes('/latest.')?[{t,url}]:[];}).filter((v,i,a)=>a.findIndex(x=>x.t===v.t)===i).sort((a,b)=>a.t-b.t);
 }
+// Matches the native weather gesture: half-distance resistance and a latch until release.
+export class PullRefreshGesture {
+  constructor(threshold = 80) { this.threshold=threshold; this.release(); }
+  drag(delta, refreshing = false) {
+    if(this.triggered) return false;
+    if(refreshing) return false;
+    this.distance=Math.max(0,Math.min(this.threshold,this.distance+delta*.5));
+    if(this.distance>=this.threshold) { this.distance=0; this.triggered=true; return true; }
+    return false;
+  }
+  release() { this.distance=0; this.triggered=false; }
+}

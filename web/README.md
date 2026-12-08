@@ -44,3 +44,9 @@ The December 2026 follow-up uses the running Cloudbreak 0.1.17 Android UI as its
 Durable full-resolution Android truth and web before/after captures, reproduction steps and provenance are indexed at [the local Cloudbreak UI references](<E:/Codex/App UI Reference/cloudbreak/README.md>). Future portfolio work should use that inventory and retain its capture date, place and provider attribution; captured weather is historical, not a current forecast. Runtime commit `659ae1b` and its successful Pages deployment were checked at the live origin in a fresh isolated browser; see [the current verification report](verification/parity/RESULTS.md).
 
 The website's narrow verification harness is in `verification/parity/`. `journey.mjs` uses a fresh isolated Chromium context with real APIs; it never attaches to a personal browser. The Android helper targets only `emulator-5610` and requires the shared exclusive capture lease. These local developer harnesses are excluded from the static Pages artifact.
+
+## Pull to refresh — 8 December 2026
+
+A downward touch drag at the top of Forecast or Radar now refreshes through the existing action. Half-distance resistance and an 80 CSS-pixel threshold match Android’s gesture; it latches until finger release even when a cached refresh finishes immediately. Short/reversed pulls cancel. Horizontal chart navigation, normal vertical scrolling, buttons, open Places/Settings and the existing keyboard-accessible Refresh retain their own behavior. Provider cache floors, deduplication and recovery stay unchanged.
+
+21 Node tests and static build pass. Fresh isolated Chromium with an explicit historical provider fixture and real CDP touch events verifies one refresh per pull, horizontal pan, short/reversed cancellation, overlay exclusion, chart keyboard use and compact rendering. Fixture weather is verification-only and never enters deployed runtime data. Live provider availability is checked independently.

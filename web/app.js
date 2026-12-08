@@ -2,6 +2,7 @@ import {HOUR,nowSeconds,finite,value,time,dateLabel,stamp,dayKey,dayStart,isoWee
 import {loadBook,saveBook,selectedPoint,exportBook,parseBackup,mergeBooks,fetchJSON,loadForecast,saveSnapshot,snapshots,onStorageWarning} from './storage.js';
 import {icon,hydrateIcons,weatherIcon} from './icons.js';
 import {Radar} from './radar.js';
+import {PullRefreshGesture} from './weather.js';
 const $=id=>document.getElementById(id);
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let book=loadBook(),point=selectedPoint(book),forecast=null,forecastError=null,forecastLoading=false,forecastController;
@@ -324,6 +325,29 @@ $('place-search').oninput=e=>{editing=null;searchPlaces(e.target.value);renderPl
 $('hour').onclick=()=>switchScale('hour');$('day').onclick=()=>switchScale('day');$('forecast-tab').onclick=()=>switchView('forecast');$('radar-tab').onclick=()=>switchView('radar');
 $('return-now').onclick=goNow;
 $('refresh').onclick=()=>{if(book.selected==='current')currentLocation();loadWeather();if(view==='radar')radar.load();};
+// Consume only a vertical pull starting at the top; chart pans and ordinary scrolling stay native.
+const pullGesture=new PullRefreshGesture(), weatherMain=document.querySelector('main');
+const pullIndicator=document.createElement('div'); pullIndicator.id='pull-refresh'; pullIndicator.setAttribute('aria-hidden','true'); pullIndicator.innerHTML=icon('refresh'); weatherMain.before(pullIndicator);
+let pullTouch=null;
+function resetPull(){pullTouch=null;pullGesture.release();weatherMain.style.transform='';weatherMain.dataset.pulling='false';pullIndicator.hidden=true;}
+resetPull();
+weatherMain.addEventListener('touchstart',event=>{
+ if(event.touches.length!==1||scrollY>0||$('settings').open||!$('places').hidden||event.target.closest('button:not(.hour-cell),input,a,audio'))return;
+ const t=event.touches[0];pullTouch={x:t.clientX,y:t.clientY,last:t.clientY,axis:null};pullGesture.release();
+},{passive:true});
+weatherMain.addEventListener('touchmove',event=>{
+ if(!pullTouch)return;
+ if(event.touches.length!==1||$('settings').open||!$('places').hidden){resetPull();return;}
+ const t=event.touches[0], dx=t.clientX-pullTouch.x, dy=t.clientY-pullTouch.y;
+ if(!pullTouch.axis && Math.max(Math.abs(dx),Math.abs(dy))>8)pullTouch.axis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical';
+ if(pullTouch.axis!=='vertical'||(dy<=0&&!pullGesture.distance&&!pullGesture.triggered)||scrollY>0)return;
+ if(event.cancelable)event.preventDefault();
+ const refresh=pullGesture.drag(t.clientY-pullTouch.last,forecastLoading);pullTouch.last=t.clientY;
+ weatherMain.dataset.pulling=String(!pullGesture.triggered);weatherMain.style.transform=`translateY(${pullGesture.distance}px)`;
+ pullIndicator.hidden=!pullGesture.distance;pullIndicator.style.transform=`translateY(${pullGesture.distance/2}px)`;
+ if(refresh)$('refresh').click();
+},{passive:false});
+weatherMain.addEventListener('touchend',resetPull,{passive:true});weatherMain.addEventListener('touchcancel',resetPull,{passive:true});
 $('settings-toggle').onclick=openSettings;$('radar-info').onclick=()=>{openSettings();showSheet('sources');};
 $('settings').addEventListener('cancel',e=>{e.preventDefault();dismissSettings();});
 $('settings').addEventListener('close',forgetOverlay);
