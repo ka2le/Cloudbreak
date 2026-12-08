@@ -32,11 +32,12 @@ android {
         applicationId = "dev.kalle.discgolfdrizzle"
         minSdk = 28
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 19
+        versionName = "0.1.18"
         testInstrumentationRunner = "dev.kalle.discgolfdrizzle.PrototypeChecks"
         buildConfigField("String", "MET_CONTACT", "\"$contact\"")
     }
+    buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs.getByName("debug") { storeFile = developmentKey }
     buildTypes {

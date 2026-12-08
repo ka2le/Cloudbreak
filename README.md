@@ -1,5 +1,9 @@
 # Cloudbreak
 
+## Android release — 8 December 2026
+
+Pull-to-refresh on Forecast and Radar with a shared threshold/latch policy, plus an accessibility refresh action. See [verified 0.1.18 source and APK notes](RELEASE-2026-12-08.md).
+
 A small native Android weather app for finding time to play disc golf around Uppsala. Browse the weather, watch the rain, and decide for yourself.
 
 **[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk)** · [All releases](https://github.com/ka2le/Cloudbreak/releases) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

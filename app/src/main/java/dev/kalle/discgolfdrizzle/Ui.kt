@@ -64,12 +64,12 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.*
 
-private val Ink = Color(0xFF0E1417)
+internal val Ink = Color(0xFF0E1417)
 private val Panel = Color(0xFF161F24)
 private val Line = Color(0xFF26353F)
 private val Quiet = Color(0xFF8EA9BC)
 private val Paper = Color(0xFFF1F6FA)
-private val Accent = Color(0xFF5CB7F2)
+internal val Accent = Color(0xFF5CB7F2)
 private val Chance = Color(0xFFCBD5DE)
 private val PointGreen = Color(0xFFB6F28A)
 private val Blue = Color(0xFF4DA3E3)
@@ -186,7 +186,6 @@ fun DrizzleApp(model: DrizzleViewModel) {
         Scaffold(containerColor=Ink,bottomBar={
             Column(Modifier.background(Ink).navigationBarsPadding().padding(horizontal=16.dp,vertical=6.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    IconAction("refresh",if(s.refreshing) "Refresh in progress" else "Refresh weather",{model.refreshSelected()},if(s.refreshing) Accent else Quiet)
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(3.dp)) {
                         listOf("forecast" to "Forecast","radar" to "Radar").forEach { (key,title) ->
                             val active = tab==key
@@ -200,56 +199,59 @@ fun DrizzleApp(model: DrizzleViewModel) {
                 }
             }
         }) { insets ->
-            Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(horizontal=16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable {locationMenu=true}
-                            .semantics {contentDescription="${s.point.name}. Choose location"},verticalAlignment=Alignment.CenterVertically) {
-                            Text(s.point.name,fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
-                                overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
-                            Spacer(Modifier.width(5.dp)); Glyph("down",Quiet,Modifier.size(14.dp))
+            WeatherPullToRefresh(s.refreshing, sheet==null && !locationMenu, {model.refreshSelected()},
+                Modifier.fillMaxSize().padding(insets)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable {locationMenu=true}
+                                .semantics {contentDescription="${s.point.name}. Choose location"},verticalAlignment=Alignment.CenterVertically) {
+                                Text(s.point.name,fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
+                                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+                                Spacer(Modifier.width(5.dp)); Glyph("down",Quiet,Modifier.size(14.dp))
+                            }
+                            LocationMenu(locationMenu,locations,model,::closeLocations,::currentLocation,::recoverLocation)
                         }
-                        LocationMenu(locationMenu,locations,model,::closeLocations,::currentLocation,::recoverLocation)
-                    }
-                    if(tab=="forecast") {
-                        Text("V${today.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())}",
-                            color=Quiet,fontSize=12.sp,modifier=Modifier.padding(end=10.dp))
-                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
-                            listOf("hour" to "clock","day" to "calendar").forEach { (value,icon) ->
-                                val color=if(scale==value) Accent else Quiet
-                                IconToggleButton(checked=scale==value,onCheckedChange={scale=value},
-                                    modifier=Modifier.size(48.dp).semantics { contentDescription=if(value=="hour") "Hourly forecast" else "Daily forecast" },
-                                    colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=Line,checkedContentColor=Accent,contentColor=Quiet)) {
-                                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                                        Glyph(icon,color,Modifier.size(19.dp))
-                                        Text(if(value=="hour") "Hour" else "Day",color=color,fontSize=10.sp,lineHeight=12.sp)
+                        if(tab=="forecast") {
+                            Text("V${today.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())}",
+                                color=Quiet,fontSize=12.sp,modifier=Modifier.padding(end=10.dp))
+                            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                                listOf("hour" to "clock","day" to "calendar").forEach { (value,icon) ->
+                                    val color=if(scale==value) Accent else Quiet
+                                    IconToggleButton(checked=scale==value,onCheckedChange={scale=value},
+                                        modifier=Modifier.size(48.dp).semantics { contentDescription=if(value=="hour") "Hourly forecast" else "Daily forecast" },
+                                        colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=Line,checkedContentColor=Accent,contentColor=Quiet)) {
+                                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                            Glyph(icon,color,Modifier.size(19.dp))
+                                            Text(if(value=="hour") "Hour" else "Day",color=color,fontSize=10.sp,lineHeight=12.sp)
+                                        }
                                     }
                                 }
                             }
+                            Spacer(Modifier.width(8.dp))
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) { IconAction("settings","Settings",{sheet="settings"},Quiet) }
                     }
-                    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) { IconAction("settings","Settings",{sheet="settings"},Quiet) }
-                }
-                val fixOld=locations.book.selectedId==CURRENT_LOCATION && (locations.book.currentFixed?.let {s.clock-it>900} ?: true)
-                if(locations.locationError!=null) {
-                    LocationRecovery(locations.locationError!!, ::recoverLocation)
-                    TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) { Text("Saved places",fontSize=12.sp) }
-                } else if(locations.locating || fixOld) {
-                    TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) {
-                        Text(if(locations.locating) "Finding your location…" else "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}",
-                            color=if(locations.locationError!=null || fixOld) Amber else Quiet,fontSize=12.sp)
+                    val fixOld=locations.book.selectedId==CURRENT_LOCATION && (locations.book.currentFixed?.let {s.clock-it>900} ?: true)
+                    if(locations.locationError!=null) {
+                        LocationRecovery(locations.locationError!!, ::recoverLocation)
+                        TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) { Text("Saved places",fontSize=12.sp) }
+                    } else if(locations.locating || fixOld) {
+                        TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) {
+                            Text(if(locations.locating) "Finding your location…" else "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}",
+                                color=if(locations.locationError!=null || fixOld) Amber else Quiet,fontSize=12.sp)
+                        }
                     }
+                    // Routine cache ages are details. Only a meaningful loss of data gets a notice.
+                    if(s.forecast!=null && (s.forecastSource.error!=null || s.clock-s.forecast!!.fetched>10800)) {
+                        TextButton(onClick={sheet="sources"},contentPadding=PaddingValues(0.dp)) { Text("Saved forecast",color=Amber,fontSize=13.sp) }
+                    }
+                    if(tab=="forecast") WeatherForecast(s,if(scale=="day") first else hourlyFirst,if(scale=="day") dayScroll else scroll,if(scale=="day") dailyCell else cell,scale=="day") else {
+                        RadarPanel(s) { sheet="evidence" }
+                        NowcastStrip(s) { sheet="sources" }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                // Routine cache ages are details. Only a meaningful loss of data gets a notice.
-                if(s.forecast!=null && (s.forecastSource.error!=null || s.clock-s.forecast!!.fetched>10800)) {
-                    TextButton(onClick={sheet="sources"},contentPadding=PaddingValues(0.dp)) { Text("Saved forecast",color=Amber,fontSize=13.sp) }
-                }
-                if(tab=="forecast") WeatherForecast(s,if(scale=="day") first else hourlyFirst,if(scale=="day") dayScroll else scroll,if(scale=="day") dailyCell else cell,scale=="day") else {
-                    RadarPanel(s) { sheet="evidence" }
-                    NowcastStrip(s) { sheet="sources" }
-                }
-                Spacer(Modifier.height(12.dp))
             }
         }
         sheet?.let { current ->
