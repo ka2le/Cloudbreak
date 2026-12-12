@@ -95,8 +95,8 @@ internal fun WeatherPullToRefresh(
             }
         } finally { release() }
     }.semantics {
-        if (refreshing) stateDescription = "Refreshing weather"
-        customActions = listOf(CustomAccessibilityAction("Refresh weather") {
+        if (refreshing) stateDescription = uiText("Refreshing weather", "Uppdaterar vädret")
+        customActions = listOf(CustomAccessibilityAction(uiText("Refresh weather", "Uppdatera vädret")) {
             if (active && !busy) { currentRefresh(); true } else false
         })
     }) {

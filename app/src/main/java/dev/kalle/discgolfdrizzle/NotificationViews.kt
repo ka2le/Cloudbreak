@@ -21,7 +21,7 @@ object NotificationViews {
                 listOf(R.id.forecast_left, R.id.forecast_center, R.id.forecast_right).forEachIndexed { i, id ->
                     val value = cells[i]
                     val label = if (expanded) value?.text.orEmpty() else value?.compact.orEmpty()
-                    setTextViewText(id, if (title && i == 0 && text.title.startsWith("Saved · ")) "Saved · $label" else label)
+                    setTextViewText(id, if (title && i == 0 && text.title.startsWith(uiText("Saved · ", "Sparad · "))) (if (AppLanguage.swedish) "Sparad · $label" else "Saved · $label") else label)
                     setContentDescription(id, value?.description.orEmpty())
                 }
             })

@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -23,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,7 +39,7 @@ import java.time.Instant
 private fun clockMinutes(minute: Int) = if (minute == 1440) "24:00" else "%02d:%02d".format(minute / 60, minute % 60)
 
 @Composable
-fun NotificationSettings(state: ScreenState, book: LocationBook) {
+fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val prefs = remember(context) { ForecastNotifications.preferences(context) }
     var settings by remember { mutableStateOf(ForecastNotifications.settings(context)) }
@@ -46,6 +50,7 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
     var permissionDenied by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var showCoverage by remember { mutableStateOf(false) }
+    var coverageHelp by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var deliveryHelp by remember { mutableStateOf(false) }
     var exactAllowed by remember { mutableStateOf(ForecastNotifications.exactAlarmsAllowed(context)) }
@@ -58,6 +63,7 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
         fun refresh() {
             settings = ForecastNotifications.settings(context)
             permitted = ForecastNotifications.permitted(context)
+            if (permitted) permissionDenied = false
             status = ForecastNotifications.status(context)
             deliveryDetails = ForecastNotifications.deliveryDetails(context)
             exactAllowed = ForecastNotifications.exactAlarmsAllowed(context)
@@ -99,21 +105,48 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
     val notificationDescription = stringResource(R.string.forecast_notification)
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.daily_forecast), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).clickable { help = true })
+        if (onBack!=null) SettingsBack(onBack)
+        Text(stringResource(R.string.daily_forecast), style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).clickable(role=Role.Button, onClickLabel=uiText("Show help","Visa hjälp")) { help = true }
+                .heightIn(min=48.dp).wrapContentHeight())
         Switch(settings.enabled, { if (it) request(false) else update(settings.copy(enabled = false)) },
             modifier = Modifier.semantics { contentDescription = notificationDescription })
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { showTime = true }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.forecast_time, settings.time), fontSize = 20.sp) }
-        Text("  Stockholm", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = { request(true) }) { Text(stringResource(R.string.forecast_send_now)) }
+    val blocked = (settings.enabled && !permitted) || permissionDenied
+    if (blocked) {
+        Text(uiText("Notifications blocked", "Aviseringar blockerade"),
+            color=MaterialTheme.colorScheme.error, style=MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = {
+            val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            val channelBlocked = manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(ForecastNotifications.CHANNEL)?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+            val intent = if (channelBlocked) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, ForecastNotifications.CHANNEL)
+            else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            context.startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }, contentPadding = PaddingValues(0.dp)) {
+            Text(stringResource(R.string.forecast_android_settings))
+        }
     }
-    Text(stringResource(R.string.forecast_selected_place, book.point.name) + if (book.selectedId == CURRENT_LOCATION) " · " + stringResource(R.string.forecast_last_fix) else "",
-        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (settings.enabled) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(stringResource(R.string.forecast_selected_place, book.displayName) + if (book.selectedId == CURRENT_LOCATION) " · " + stringResource(R.string.forecast_last_fix) else "",
+            modifier=Modifier.weight(1f).padding(end=8.dp),
+            style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { request(true) },contentPadding=PaddingValues(0.dp)) { Text(stringResource(R.string.forecast_send_now)) }
+    }
+    val clockTitle = stringResource(R.string.forecast_clock_title)
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button, onClickLabel=clockTitle) { showTime = true }
+        .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(settings.time, fontSize=20.sp, color=MaterialTheme.colorScheme.primary)
+        Text(uiText("Stockholm time", "Stockholmstid"), Modifier.padding(start=10.dp),
+            style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    status?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (deliveryDetails != null) TextButton(onClick = { showDetails = true }) { Text(stringResource(R.string.forecast_delivery_details)) }
+    if (settings.enabled && !blocked) {
         Text(stringResource(R.string.forecast_background_delivery), fontSize = 14.sp,
-            modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight().clickable { deliveryHelp = true })
+            modifier = Modifier.clickable(role=Role.Button, onClickLabel=uiText("Show help","Visa hjälp")) { deliveryHelp = true }
+                .heightIn(min = 48.dp).wrapContentHeight())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (Build.VERSION.SDK_INT >= 31) TextButton(onClick = {
                 runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
@@ -126,35 +159,38 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
     }
     Spacer(Modifier.height(16.dp))
     val day = Instant.ofEpochSecond(state.clock).atZone(weatherZone).toLocalDate()
-    val preview = dailyForecastText(state.forecast, settings, day, state.clock, pointName = book.point.name, nowcast = state.nowcast)
+    val preview = dailyForecastText(state.forecast, settings, day, state.clock, pointName = book.displayName, nowcast = state.nowcast)
     NotificationLayoutEditor(settings, preview, ::update, history.isNotEmpty(), ::undo, undoRevision)
-    val visibleParts = settings.calloutParts()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Catch rain between times", fontSize = 14.sp, modifier = Modifier.clickable { help = true })
+    val hasWeather = settings.notificationLayout().objects.any { it.type == NotificationObjectType.DAY_PART && it.part.weather }
+    if (hasWeather) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            val label = uiText("Catch rain between times", "Fånga regn mellan tiderna")
+            Text(label, fontSize=14.sp, modifier=Modifier.weight(1f)
+                .clickable(role=Role.Button,onClickLabel=uiText("Show help","Visa hjälp")) { coverageHelp = true }
+                .heightIn(min=48.dp).wrapContentHeight())
+            Switch(settings.catchRain, { update(settings.copy(catchRain = it)) },
+                modifier=Modifier.semantics { contentDescription=label })
         }
-        Switch(settings.catchRain, { update(settings.copy(catchRain = it)) }, enabled = visibleParts.any { it.weather })
-    }
-    if (settings.catchRain) TextButton(onClick = { showCoverage = true }) { Text("Coverage ${clockMinutes(settings.rainStart)}–${clockMinutes(settings.rainEnd)}") }
-    if ((settings.enabled && !permitted) || permissionDenied) {
-        Text(stringResource(R.string.forecast_blocked), fontSize = 12.sp)
-        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) {
-            Text(stringResource(R.string.forecast_android_settings))
+        if (settings.catchRain) {
+            val expansion = if (showCoverage) uiText("Expanded", "Utfälld") else uiText("Collapsed", "Hopfälld")
+            TextButton(onClick = { showCoverage = !showCoverage },modifier=Modifier.semantics { stateDescription = expansion }) {
+                Text(uiText("Coverage", "Täckning") + " ${clockMinutes(settings.rainStart)}–${clockMinutes(settings.rainEnd)}")
+                Glyph(if (showCoverage) "up" else "down", MaterialTheme.colorScheme.primary)
+            }
+            if (showCoverage) CoverageOptions(settings.rainStart, settings.rainEnd) { start, end ->
+                update(settings.copy(rainStart = start, rainEnd = end))
+            }
         }
     }
-    status?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    if (deliveryDetails != null) TextButton(onClick = { showDetails = true }) { Text(stringResource(R.string.forecast_delivery_details)) }
-    if (help) NotificationHelp("Daily forecast", stringResource(R.string.forecast_delivery_note) + "\n\nEach of six slots accepts any object; the expanded row holds an optional list. Tap section/dialog titles for explanations. * indicates partial coverage; — means unavailable. Catch rain assigns precipitation or wet symbols to the nearest placed weather callout, including between selected times. Probability alone never creates a rain icon; temperatures keep their chosen time/method.") { help = false }
+    if (help) NotificationHelp(uiText("Daily forecast", "Daglig prognos"), stringResource(R.string.forecast_delivery_note) + uiText("\n\nEach of six slots accepts any object; the expanded row holds an optional list. Tap section/dialog titles for explanations. * indicates partial coverage; — means unavailable. Catch rain assigns precipitation or wet symbols to the nearest placed weather callout, including between selected times. Probability alone never creates a rain icon; temperatures keep their chosen time/method.", "\n\nVar och en av de sex platserna kan visa valfritt innehåll. Den utfällda raden kan visa en lista. Tryck på en grupp- eller dialogrubrik för en förklaring. * betyder ofullständigt underlag och — att uppgift saknas. Fånga regn visar nederbörd eller nederbördssymboler vid närmaste placerade prognostid, även mellan de valda tiderna. Enbart sannolikhet ger aldrig en regnsymbol. Temperaturen behåller vald tid och metod.")) { help = false }
     if (deliveryHelp) NotificationHelp(stringResource(R.string.forecast_background_delivery),
         stringResource(R.string.forecast_background_help)) { deliveryHelp = false }
+    if (coverageHelp) RainCoverageHelp { coverageHelp = false }
 
     if (showDetails) AlertDialog(onDismissRequest = { showDetails = false }, title = { Text(stringResource(R.string.forecast_delivery_details)) },
         text = { Text(deliveryDetails.orEmpty(), modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = { showDetails = false }) { Text(stringResource(R.string.forecast_close)) } })
     if (showTime) ForecastTimeDialog(settings.minuteOfDay, stringResource(R.string.forecast_clock_title), { showTime = false }) { update(settings.copy(minuteOfDay = it)) }
-    if (showCoverage) CoverageDialog(settings.rainStart, settings.rainEnd, { showCoverage = false }) { start, end ->
-        update(settings.copy(rainStart = start, rainEnd = end))
-    }
 }
 
 @Composable internal fun ForecastTimeDialog(minute: Int, label: String, dismiss: () -> Unit, save: (Int) -> Unit) {
@@ -173,14 +209,14 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
         dismiss()
     }
     AlertDialog(onDismissRequest = ::close, title = { Text(label) }, text = { TimeInput(time) },
-        confirmButton = { TextButton(onClick = ::close) { Text("Done") } })
+        confirmButton = { TextButton(onClick = ::close) { Text(uiText("Done", "Klar")) } })
 }
 
-@Composable private fun CoverageDialog(initialStart: Int, initialEnd: Int, dismiss: () -> Unit, save: (Int, Int) -> Unit) {
+@Composable private fun CoverageOptions(initialStart: Int, initialEnd: Int, save: (Int, Int) -> Unit) {
     val context = LocalContext.current
     val drafts = remember(context) { context.getSharedPreferences("notification-editor", android.content.Context.MODE_PRIVATE) }
-    var start by remember { mutableIntStateOf(drafts.getInt("coverage-start", initialStart)) }
-    var end by remember { mutableIntStateOf(drafts.getInt("coverage-end", initialEnd)) }
+    var start by remember(initialStart,initialEnd) { mutableIntStateOf(drafts.getInt("coverage-start", initialStart)) }
+    var end by remember(initialStart,initialEnd) { mutableIntStateOf(drafts.getInt("coverage-end", initialEnd)) }
     fun change(from: Int, until: Int) {
         start = from; end = until
         if (from < until) {
@@ -189,22 +225,26 @@ fun NotificationSettings(state: ScreenState, book: LocationBook) {
         } else drafts.edit().putInt("coverage-start", from).putInt("coverage-end", until).apply()
     }
     var clock by remember { mutableStateOf<String?>(null) }
-    var help by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Rain coverage", Modifier.clickable { help = true }) }, text = {
-        Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(start == 360 && end == 1200, { change(360, 1200) }, label = { Text("06–20") })
-                FilterChip(start == 0 && end == 1440, { change(0, 1440) }, label = { Text("All day") })
-            }
-            TextButton(onClick = { clock = "start" }) { Text("From  ${clockMinutes(start)}") }
-            TextButton(onClick = { clock = "end" }) { Text("Until  ${clockMinutes(end)}") }
-            if (start >= end) Text("End must be after start · previous coverage still active", color = MaterialTheme.colorScheme.error)
+    val options = remember { BringIntoViewRequester() }
+    LaunchedEffect(options) { options.bringIntoView() }
+    Column(Modifier.padding(start=12.dp).bringIntoViewRequester(options)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(start == 360 && end == 1200, { change(360, 1200) }, label = { Text("06–20") })
+            FilterChip(start == 0 && end == 1440, { change(0, 1440) }, label = { Text(uiText("All day", "Hela dygnet")) })
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Done") } })
-    if (help) NotificationHelp("Rain coverage", "Any precipitation or wet forecast symbol here is represented by the nearest placed weather callout, even between sample times. Temperature keeps its own time/method. Probability alone never creates rain; missing amount coverage is marked *.") { help = false }
-    clock?.let { field -> ForecastTimeDialog(if (field == "start") start else end, if (field == "start") "From" else "Until", { clock = null }) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { clock = "start" }) { Text((if (AppLanguage.swedish) "Från  ${clockMinutes(start)}" else "From  ${clockMinutes(start)}")) }
+            TextButton(onClick = { clock = "end" }) { Text((if (AppLanguage.swedish) "Till  ${clockMinutes(end)}" else "Until  ${clockMinutes(end)}")) }
+        }
+        if (start >= end) Text(uiText("End must be after start · previous coverage still active", "Sluttiden måste vara efter starttiden · tidigare period gäller"), color = MaterialTheme.colorScheme.error)
+    }
+    clock?.let { field -> ForecastTimeDialog(if (field == "start") start else end, if (field == "start") uiText("From", "Från") else uiText("Until", "Till"), { clock = null }) {
         if (field == "start") change(it, end) else change(start, if (it == 0) 1440 else it)
     } }
+}
+
+@Composable private fun RainCoverageHelp(dismiss: () -> Unit) {
+    NotificationHelp(uiText("Rain coverage", "Period för regn"), uiText("Any precipitation or wet forecast symbol here is represented by the nearest placed weather callout, even between sample times. Temperature keeps its own time/method. Probability alone never creates rain; missing amount coverage is marked *.", "Nederbörd och nederbördssymboler under perioden visas vid närmaste placerade prognostid, även mellan de valda tidpunkterna. Temperaturen behåller vald tid och metod. Enbart sannolikheten ger aldrig en regnsymbol. * anger ofullständiga mängddata."), dismiss)
 }
 
 

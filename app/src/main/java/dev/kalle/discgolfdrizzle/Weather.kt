@@ -9,7 +9,7 @@ import kotlin.math.*
 
 val weatherZone: ZoneId = ZoneId.of("Europe/Stockholm")
 fun timeLabel(time: Long): String = DateTimeFormatter.ofPattern("HH:mm").withZone(weatherZone).format(Instant.ofEpochSecond(time))
-fun dateLabel(time: Long): String = DateTimeFormatter.ofPattern("EEE d MMM").withZone(weatherZone).format(Instant.ofEpochSecond(time))
+fun dateLabel(time: Long): String = DateTimeFormatter.ofPattern("EEE d MMM", AppLanguage.locale).withZone(weatherZone).format(Instant.ofEpochSecond(time))
 fun nextHalfHour(now: Long = Instant.now().epochSecond): Long = (now / 1800 + 1) * 1800
 fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 data class Point(val name: String = "Uppsala", val lat: Double = 59.8586, val lon: Double = 17.6389) {
@@ -26,7 +26,7 @@ data class Hour(
     val isDay: Boolean? = null
 ) { val start: Long get() = end - 3600 }
 data class SolarEvent(val time: Long, val sunrise: Boolean, val dusk: Boolean = false) {
-    val description: String get() = if(dusk) "Civil dusk" else if(sunrise) "Sunrise" else "Sunset"
+    val description: String get() = if(dusk) uiText("Civil dusk", "Borgerlig skymning") else if(sunrise) uiText("Sunrise", "Soluppgång") else uiText("Sunset", "Solnedgång")
 }
 data class Forecast(val fetched: Long, val hours: List<Hour>, val hash: String, val solarEvents: List<SolarEvent> = emptyList())
 data class Summary(val amount: Double?, val probability: Double?, val wind: Double?, val gust: Double?, val temperature: Double?,
@@ -56,13 +56,13 @@ object ForecastParser {
         require(units.getString("time") == "unixtime" && units.getString("precipitation") == "mm" &&
             units.getString("precipitation_probability") == "%" && units.getString("wind_speed_10m") == "m/s" &&
             units.getString("wind_gusts_10m") == "m/s" && units.getString("temperature_2m") == "°C" &&
-            units.getString("snowfall") == "cm") { "Unexpected forecast units" }
+            units.getString("snowfall") == "cm") { uiText("Unexpected forecast units", "Oväntade enheter i prognosen") }
         val data = root.getJSONObject("hourly")
         val times = data.getJSONArray("time")
-        require(times.length() in 1..300) { "Invalid forecast horizon" }
+        require(times.length() in 1..300) { uiText("Invalid forecast horizon", "Ogiltig prognosperiod") }
         fun value(key: String, i: Int): Double? {
             val array = data.optJSONArray(key) ?: return null
-            require(array.length() == times.length()) { "Mismatched $key intervals" }
+            require(array.length() == times.length()) { (if (AppLanguage.swedish) "Intervallen stämmer inte för $key" else "Mismatched $key intervals") }
             return if (array.isNull(i)) null else array.optDouble(i).takeIf { it.isFinite() }
         }
         val hours = (0 until times.length()).map { i ->
@@ -74,14 +74,14 @@ object ForecastParser {
                 value("wind_gusts_10m", i)?.takeIf { it >= 0 }, value("wind_direction_10m", i), value("weather_code", i)?.toInt(),
                 value("is_day", i)?.let { when(it) { 0.0 -> false; 1.0 -> true; else -> null } })
         }
-        require(hours.zipWithNext().all { (a, b) -> b.end - a.end == 3600L }) { "Non-hourly forecast" }
+        require(hours.zipWithNext().all { (a, b) -> b.end - a.end == 3600L }) { uiText("Non-hourly forecast", "Prognosen saknar timintervall") }
         val solar = root.optJSONObject("daily")?.let { daily ->
             val dayTimes = daily.getJSONArray("time")
             val dailyUnits = root.getJSONObject("daily_units")
             listOf("sunrise" to true, "sunset" to false).flatMap { (key, rise) ->
                 val values = daily.optJSONArray(key) ?: return@flatMap emptyList()
-                require(dailyUnits.getString(key) == "unixtime") { "Unexpected $key units" }
-                require(values.length() == dayTimes.length()) { "Mismatched $key days" }
+                require(dailyUnits.getString(key) == "unixtime") { (if (AppLanguage.swedish) "Oväntade enheter för $key" else "Unexpected $key units") }
+                require(values.length() == dayTimes.length()) { (if (AppLanguage.swedish) "Dagarna stämmer inte för $key" else "Mismatched $key days") }
                 (0 until values.length()).mapNotNull { i ->
                     // Polar days/nights may have null or zero instead of an event.
                     if (values.isNull(i)) null else values.getLong(i).takeIf { it > 0 }?.let { SolarEvent(it, rise) }

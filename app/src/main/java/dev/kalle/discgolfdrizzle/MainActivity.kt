@@ -33,7 +33,7 @@ class MainActivity: ComponentActivity() {
                 }
                 onDispose { job.cancel() }
             }
-            DrizzleApp(model)
+            LocalizedInterface { DrizzleApp(model) }
         }
     }
 }

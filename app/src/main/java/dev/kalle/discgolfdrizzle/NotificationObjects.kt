@@ -5,11 +5,13 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.util.Locale
 
-enum class NotificationObjectType(val label: String) {
+enum class NotificationObjectType(private val labelEn: String) {
     DAY_PART("Timed forecast"), RAIN("Rain · mm/%"), RANGE("Min–max"),
     CHANGE("Yesterday Δ"), AMOUNT("Amount · mm"), CHANCE("Chance · %"),
     WIND("Wind / gust"), WEATHER("Weather icon"), LOCATION("Location"), DATE("Date"),
-    EMOJI_VIBE("Emoji-vibe"), ADVICE("Short advice")
+    EMOJI_VIBE("Emoji-vibe"), ADVICE("Short advice");
+
+    val label: String get() = enumText(labelEn)
 }
 
 data class NotificationObject(
@@ -20,9 +22,9 @@ data class NotificationObject(
 ) {
     init { require(limit in 1..4 && (primary || secondary)) }
     val label: String get() = if (type != NotificationObjectType.DAY_PART) type.label else part.time + " · " +
-        if (!part.temperature) "Icon" else when (part.mode) {
-            TemperatureMode.AT_TIME -> "At time"; TemperatureMode.LOWEST -> "Low"
-            TemperatureMode.AVERAGE -> "Avg"; TemperatureMode.RANGE -> "Min–max"
+        if (!part.temperature) uiText("Icon", "Symbol") else when (part.mode) {
+            TemperatureMode.AT_TIME -> uiText("At time", "Vid tidpunkten"); TemperatureMode.LOWEST -> uiText("Low", "Lägst")
+            TemperatureMode.AVERAGE -> uiText("Avg", "Medel"); TemperatureMode.RANGE -> "Min–max"
         }
     fun encode() = JSONObject().put("type", type.name).put("part", part.encode())
         .put("primary", primary).put("secondary", secondary).put("units", units).put("limit", limit)
@@ -82,7 +84,7 @@ data class NotificationLayout(val slots: List<NotificationObject?>, val expanded
         val value = requireNotNull(item(source))
         if (source == target) return this
         val displaced = item(target)
-        require(!copyItem || displaced == null) { "Copy needs an empty position" }
+        require(!copyItem || displaced == null) { uiText("Copy needs an empty position", "Kopiering kräver en tom plats") }
         if (copyItem) return edit(target, value.copy())
         // Appending an expanded occurrence is a reorder, including at the 20-item cap.
         if (source >= 6 && target == 6 + expanded.size) {
@@ -170,22 +172,22 @@ fun notificationNarrative(forecast: Forecast?, settings: DailyForecastSettings, 
         temperatureWindowMean(forecast, day.minusDays(1), parts)?.let { today - it }
     }
     val emojis = buildList {
-        if (snow) add("❄️" to "Snow forecast")
-        if ((precipitation ?: 0.0) >= 1) add("☔" to "At least 1 mm precipitation forecast (water equivalent)")
-        if (low != null && low < rules.coatBelow) add("🧥" to "Callout-span low below ${rules.coatBelow}°C: warm outer layer cue")
-        else if (low != null && low < rules.glovesBelow) add("🧤" to "Callout-span low below ${rules.glovesBelow}°C: gloves cue")
-        if (gust != null && gust >= rules.gustMs) add("🌬️" to "Gusts at least ${rules.gustMs} m/s in the callout span")
-        if (isEmpty() && low != null) add("🌡️" to "Temperature available; no emoji threshold triggered")
+        if (snow) add("❄️" to uiText("Snow forecast", "Snö i prognosen"))
+        if ((precipitation ?: 0.0) >= 1) add("☔" to uiText("At least 1 mm precipitation forecast (water equivalent)", "Minst 1 mm nederbörd i prognosen, omräknat till vatten"))
+        if (low != null && low < rules.coatBelow) add("🧥" to (if (AppLanguage.swedish) "Lägsta temperatur under perioden under ${rules.coatBelow} °C: varmt ytterplagg" else "Callout-span low below ${rules.coatBelow}°C: warm outer layer cue"))
+        else if (low != null && low < rules.glovesBelow) add("🧤" to (if (AppLanguage.swedish) "Lägsta temperatur under perioden under ${rules.glovesBelow} °C: handskar" else "Callout-span low below ${rules.glovesBelow}°C: gloves cue"))
+        if (gust != null && gust >= rules.gustMs) add("🌬️" to (if (AppLanguage.swedish) "Vindbyar på minst ${rules.gustMs} m/s under perioden" else "Gusts at least ${rules.gustMs} m/s in the callout span"))
+        if (isEmpty() && low != null) add("🌡️" to uiText("Temperature available; no emoji threshold triggered", "Temperatur finns men ingen gräns för emojier har nåtts"))
     }
     val advice = buildList {
-        if (change != null && change <= -rules.changeDegrees) add("Much colder than yesterday · add a layer" to "Colder")
-        else if (change != null && change >= rules.changeDegrees) add("Much warmer than yesterday · use removable layers" to "Warmer")
-        if (snow) add("Snow forecast · pack waterproof footwear" to "Snow")
-        if ((rain ?: 0.0) >= rules.wetMm) add("Wet day · pack waterproofs" to "Waterproofs")
-        else if (!snow && (precipitation ?: 0.0) >= rules.wetMm) add("Precipitation forecast · pack waterproofs" to "Waterproofs")
-        if (gust != null && gust >= rules.gustMs) add("Windy · pack a windproof layer" to "Windproof")
-        if (low != null && low < rules.coatBelow) add("Cold morning/daytime · pack a warm outer layer" to "Warm layer")
-        else if (low != null && low < rules.glovesBelow) add("Cool morning/daytime · pack gloves" to "Gloves")
+        if (change != null && change <= -rules.changeDegrees) add(uiText("Much colder than yesterday · add a layer", "Mycket kallare än i går · ta på ett lager till") to uiText("Colder", "Kallare"))
+        else if (change != null && change >= rules.changeDegrees) add(uiText("Much warmer than yesterday · use removable layers", "Mycket varmare än i går · välj lager du kan ta av") to uiText("Warmer", "Varmare"))
+        if (snow) add(uiText("Snow forecast · pack waterproof footwear", "Snö i prognosen · ta med vattentäta skor") to uiText("Snow", "Snö"))
+        if ((rain ?: 0.0) >= rules.wetMm) add(uiText("Wet day · pack waterproofs", "Blöt dag · ta med regnkläder") to uiText("Waterproofs", "Regnkläder"))
+        else if (!snow && (precipitation ?: 0.0) >= rules.wetMm) add(uiText("Precipitation forecast · pack waterproofs", "Nederbörd i prognosen · ta med regnkläder") to uiText("Waterproofs", "Regnkläder"))
+        if (gust != null && gust >= rules.gustMs) add(uiText("Windy · pack a windproof layer", "Blåsigt · ta med ett vindtätt plagg") to uiText("Windproof", "Vindtätt"))
+        if (low != null && low < rules.coatBelow) add(uiText("Cold morning/daytime · pack a warm outer layer", "Kall morgon eller dag · ta med ett varmt ytterplagg") to uiText("Warm layer", "Varmt plagg"))
+        else if (low != null && low < rules.glovesBelow) add(uiText("Cool morning/daytime · pack gloves", "Sval morgon eller dag · ta med handskar") to uiText("Gloves", "Handskar"))
     }
     return NotificationNarrative(emojis, advice)
 }
@@ -200,7 +202,7 @@ fun renderNotificationObjects(forecast: Forecast?, settings: DailyForecastSettin
     val narrative = notificationNarrative(forecast, settings, day)
     fun clock(minute: Int) = String.format(Locale.US, "%02d:%02d", minute / 60, minute % 60)
     val span = listOf(parts.minOf { it.minute }, parts.maxOf { it.minute }).joinToString("–") { clock(it) }
-    fun number(v: Double?, digits: Int = 0) = v?.let { String.format(Locale.US, "%.${digits}f", it) } ?: "—"
+    fun number(v: Double?, digits: Int = 0) = v?.let { String.format(AppLanguage.locale, "%.${digits}f", it) } ?: "—"
     fun partial(present: Boolean, complete: Boolean) = if (present && !complete) "*" else ""
     val amount = number(bucket.amount, 1) + " mm" + partial(bucket.amount != null, bucket.amountCoverage >= 1)
     val chance = number(bucket.probability) + "%" + partial(bucket.probability != null, bucket.probabilityComplete)
@@ -208,40 +210,40 @@ fun renderNotificationObjects(forecast: Forecast?, settings: DailyForecastSettin
         val result = when (obj.type) {
             NotificationObjectType.DAY_PART -> partValues[parts.indexOf(obj.part)].let { NotificationValue(it.text, description = it.detail) }
             NotificationObjectType.RAIN -> NotificationValue(listOfNotNull(amount.takeIf { obj.primary }, chance.takeIf { obj.secondary }).joinToString(" · "),
-                description = "$amount precipitation (including snow), $chance highest hourly chance; full calendar day")
-            NotificationObjectType.RANGE -> NotificationValue(legacy.temperatureRange, description = "Full calendar-day sampled minimum–maximum: ${legacy.temperatureRange}")
+                description = (if (AppLanguage.swedish) "$amount nederbörd inklusive snö, $chance högsta sannolikhet per timme under kalenderdygnet" else "$amount precipitation (including snow), $chance highest hourly chance; full calendar day"))
+            NotificationObjectType.RANGE -> NotificationValue(legacy.temperatureRange, description = (if (AppLanguage.swedish) "Lägsta och högsta timvärde under hela kalenderdygnet: ${legacy.temperatureRange}" else "Full calendar-day sampled minimum–maximum: ${legacy.temperatureRange}"))
             NotificationObjectType.CHANGE -> NotificationValue(legacy.temperatureChange.ifBlank { "—" }, description =
-                "${legacy.temperatureChange.ifBlank { "Unavailable" }} vs yesterday during $span Stockholm; time-weighted mean using adjacent hourly interpolation; same-point Open-Meteo past-day model data, not station observations")
-            NotificationObjectType.AMOUNT -> NotificationValue(amount, description = "Full-day precipitation including snow: $amount")
-            NotificationObjectType.CHANCE -> NotificationValue(chance, description = "Highest hourly precipitation chance, not a combined day probability: $chance")
+                (if (AppLanguage.swedish) "${legacy.temperatureChange.ifBlank { "Saknas" }} jämfört med i går under $span i Stockholmstid. Tidsvägt medelvärde med interpolering mellan intilliggande timvärden. Gårdagens värden är modelldata från Open-Meteo för samma plats, inte stationsobservationer." else "${legacy.temperatureChange.ifBlank { "Unavailable" }} vs yesterday during $span Stockholm; time-weighted mean using adjacent hourly interpolation; same-point Open-Meteo past-day model data, not station observations"))
+            NotificationObjectType.AMOUNT -> NotificationValue(amount, description = (if (AppLanguage.swedish) "Nederbörd under hela dygnet inklusive snö: $amount" else "Full-day precipitation including snow: $amount"))
+            NotificationObjectType.CHANCE -> NotificationValue(chance, description = (if (AppLanguage.swedish) "Högsta nederbördssannolikhet per timme, inte sammanlagd för dygnet: $chance" else "Highest hourly precipitation chance, not a combined day probability: $chance"))
             NotificationObjectType.WIND -> {
                 val speed = number(bucket.wind, 1) + partial(bucket.wind != null, bucket.windComplete)
                 val gust = number(bucket.gust, 1) + partial(bucket.gust != null, bucket.gustComplete)
-                val text = listOfNotNull(speed.takeIf { obj.primary }, ("gust $gust").takeIf { obj.secondary }).joinToString(" · ") + " m/s"
+                val text = listOfNotNull(speed.takeIf { obj.primary }, ((if (AppLanguage.swedish) "byvind $gust" else "gust $gust")).takeIf { obj.secondary }).joinToString(" · ") + " m/s"
                 NotificationValue(text, listOfNotNull(speed.takeIf { obj.primary }, gust.takeIf { obj.secondary }).joinToString("/") + "m/s", text)
             }
-            NotificationObjectType.WEATHER -> NotificationValue(forecastWeatherIcon(bucket.weatherCode, bucket.isDay, bucket.weatherType.precipitation), description = "Local-noon weather symbol. ${bucket.weatherType.detail}")
+            NotificationObjectType.WEATHER -> NotificationValue(forecastWeatherIcon(bucket.weatherCode, bucket.isDay, bucket.weatherType.precipitation), description = (if (AppLanguage.swedish) "Vädersymbol klockan 12 lokal tid. ${bucket.weatherType.detail}" else "Local-noon weather symbol. ${bucket.weatherType.detail}"))
             NotificationObjectType.LOCATION -> NotificationValue(pointName ?: "—")
             NotificationObjectType.DATE -> NotificationValue(dateLabel(bucket.start))
-            NotificationObjectType.EMOJI_VIBE -> narrative.emojis.take(obj.limit).let { cues -> NotificationValue(cues.joinToString("") { it.first }.ifBlank { "—" }, description = cues.joinToString("; ") { it.second }.ifBlank { "Not enough data for an emoji cue" }) }
+            NotificationObjectType.EMOJI_VIBE -> narrative.emojis.take(obj.limit).let { cues -> NotificationValue(cues.joinToString("") { it.first }.ifBlank { "—" }, description = cues.joinToString("; ") { it.second }.ifBlank { uiText("Not enough data for an emoji cue", "För lite data för en emoji") }) }
             NotificationObjectType.ADVICE -> narrative.advice.take(obj.limit.coerceAtMost(3)).let { cues -> NotificationValue(cues.joinToString(" · ") { it.first }.ifBlank { "—" }, cues.firstOrNull()?.second ?: "—",
-                cues.joinToString("; ") { it.first }.ifBlank { "No personal advice threshold triggered, or insufficient data" }) }
+                cues.joinToString("; ") { it.first }.ifBlank { uiText("No personal advice threshold triggered, or insufficient data", "Ingen gräns för personliga råd har nåtts eller underlaget är otillräckligt") }) }
         }
         return if (obj.units) result else result.copy(text = result.text.replace("°C", "").replace(" mm", "").replace("m/s", ""),
             compact = result.compact.replace("°C", "").replace(" mm", "").replace("m/s", ""))
     }
     val values = layout.slots.map { it?.let(::value) }
     val extra = layout.expanded.map(::value)
-    val stale = legacy.title.startsWith("Saved · ")
-    val title = (if (stale) "Saved · " else "") + values.take(3).filterNotNull().joinToString(" · ") { it.text }
+    val stale = legacy.title.startsWith(uiText("Saved · ", "Sparad · "))
+    val title = (if (stale) uiText("Saved · ", "Sparad · ") else "") + values.take(3).filterNotNull().joinToString(" · ") { it.text }
     val body = values.drop(3).filterNotNull().joinToString(" · ") { it.text }
-    val metadata = legacy.details.lines().filter { it.startsWith("Open-Meteo · ") || it.startsWith("Phone fix · ") ||
-        it == "Forecast unavailable" || it == pointName || it.endsWith("· 00–24 Stockholm") }
+    val metadata = legacy.details.lines().filter { it.startsWith("Open-Meteo · ") || it.startsWith(uiText("Phone fix · ", "Telefonens position · ")) ||
+        it == uiText("Forecast unavailable", "Prognos saknas") || it == pointName || it.endsWith("· 00–24 Stockholm") }
     val details = (listOf(title, body) + extra.map { it.text } + (values.filterNotNull() + extra).map { it.description } + metadata + listOf(
-        "* Partial day/coverage; — unavailable. % = highest hourly precipitation chance, not an aggregate probability. mm = precipitation, including snow as water equivalent.",
-        "Mixed rain/snow symbol: either source reports sleet, rain and snow occur in the callout coverage, or Open-Meteo and fresh MET disagree on rain/snow. Agreement retains that type. MET next-hour symbols only apply within their valid periods, with usable coverage and update/fetch age at most 15 minutes. Otherwise Open-Meteo stands alone. No temperature cutoff or blended precipitation quantities.",
-        if (settings.catchRain) "Wet forecast evidence in ${clock(settings.rainStart)}–${clock(settings.rainEnd)} Stockholm goes to the nearest placed weather callout, including between sample times. Chance alone creates no wet icon; unknown phase uses an umbrella. Temperature retains its own time/window." else "Symbols use the sample nearest each selected time.",
-        "Personal cue rules: gloves below ${settings.cues.glovesBelow}°C; outer layer below ${settings.cues.coatBelow}°C; wet-day advice from ${settings.cues.wetMm} mm; umbrella from 1 mm water equivalent; gust cue from ${settings.cues.gustMs} m/s; warmer/colder advice from ±${settings.cues.changeDegrees}°C vs yesterday. Not official warnings, feels-like values or clothing guarantees. No recent-average claim is made. Compact advice shows its highest-priority cue; expanded shows up to three."
+        uiText("* Partial day/coverage; — unavailable. % = highest hourly precipitation chance, not an aggregate probability. mm = precipitation, including snow as water equivalent.", "* Ofullständigt dygn eller underlag. — Uppgift saknas. % = högsta nederbördssannolikhet under en timme, inte sammanlagd sannolikhet. mm = nederbörd inklusive snö omräknad till vatten."),
+        uiText("Mixed rain/snow symbol: either source reports sleet, rain and snow occur in the callout coverage, or Open-Meteo and fresh MET disagree on rain/snow. Agreement retains that type. MET next-hour symbols only apply within their valid periods, with usable coverage and update/fetch age at most 15 minutes. Otherwise Open-Meteo stands alone. No temperature cutoff or blended precipitation quantities.", "Blandad regn- och snösymbol visas när en källa anger snöblandat regn, perioden innehåller både regn och snö eller Open-Meteo och aktuella MET-data anger olika nederbördstyper. Vid enighet behålls typen. MET:s symboler för nästa timme gäller bara inom sina tidsintervall med användbar täckning och högst 15 minuter sedan både uppdatering och hämtning. Annars används endast Open-Meteo. Ingen temperaturgräns används och nederbördsmängder blandas inte."),
+        if (settings.catchRain) (if (AppLanguage.swedish) "Nederbörd i prognosen ${clock(settings.rainStart)}–${clock(settings.rainEnd)} i Stockholmstid visas vid närmaste placerade prognostid, även mellan mätpunkterna. Enbart sannolikhet ger ingen nederbördssymbol. Paraply betyder okänd typ. Temperaturen behåller sin egen tid eller period." else "Wet forecast evidence in ${clock(settings.rainStart)}–${clock(settings.rainEnd)} Stockholm goes to the nearest placed weather callout, including between sample times. Chance alone creates no wet icon; unknown phase uses an umbrella. Temperature retains its own time/window.") else uiText("Symbols use the sample nearest each selected time.", "Symbolerna använder värdet närmast varje vald tidpunkt."),
+        (if (AppLanguage.swedish) "Personliga regler: handskar under ${settings.cues.glovesBelow} °C, ytterplagg under ${settings.cues.coatBelow} °C, regnråd från ${settings.cues.wetMm} mm, paraply från 1 mm räknat i vatten, vindbyar från ${settings.cues.gustMs} m/s och varmare eller kallare vid ±${settings.cues.changeDegrees} °C jämfört med i går. Tipsen ger inga officiella varningar, upplevda temperaturer eller garantier för klädval. De jämför inte med ett medelvärde för de senaste dagarna. I kompakt läge visas det högst prioriterade rådet och i utfällt läge upp till tre." else "Personal cue rules: gloves below ${settings.cues.glovesBelow}°C; outer layer below ${settings.cues.coatBelow}°C; wet-day advice from ${settings.cues.wetMm} mm; umbrella from 1 mm water equivalent; gust cue from ${settings.cues.gustMs} m/s; warmer/colder advice from ±${settings.cues.changeDegrees}°C vs yesterday. Not official warnings, feels-like values or clothing guarantees. No recent-average claim is made. Compact advice shows its highest-priority cue; expanded shows up to three.")
     )).filter { it.isNotBlank() }.joinToString("\n")
     return legacy.copy(title = title, body = body, details = details, slotValues = values, expandedValues = extra)
 }

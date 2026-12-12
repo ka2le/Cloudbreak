@@ -75,7 +75,7 @@ class HttpStore(private val directory: File,
                         check(code in 200..299) { "HTTP $code" }
                         val bytes = c.inputStream.use { input ->
                             val out = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
-                            while (true) { val n = input.read(buffer); if (n < 0) break; out.write(buffer,0,n); check(out.size() < 6_000_000) { "Response too large" }; currentCoroutineContext().ensureActive() }
+                            while (true) { val n = input.read(buffer); if (n < 0) break; out.write(buffer,0,n); check(out.size() < 6_000_000) { uiText("Response too large", "Svaret är för stort") }; currentCoroutineContext().ensureActive() }
                             out.toByteArray()
                         }
                         validate(bytes)
@@ -83,15 +83,15 @@ class HttpStore(private val directory: File,
                         return@withContext Payload(bytes,now)
                     } finally { c.disconnect() }
                 }
-                @Suppress("UNREACHABLE_CODE") error("Unreachable")
+                @Suppress("UNREACHABLE_CODE") error(uiText("Unreachable", "Kan inte nås"))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (old != null) {
-                    val reason = "Cached · ${e.message ?: "connection failed"}"
+                    val reason = (if (AppLanguage.swedish) "Sparad · ${e.message ?: "anslutningen misslyckades"}" else "Cached · ${e.message ?: "connection failed"}")
                     save(old,fetched,retryUntil,saved.optString("modified"),saved.optString("etag"),reason)
                     Payload(old,fetched,reason,cached=true)
                 } else {
-                    atomicWrite(file,JSONObject().put("next",retryUntil).put("error",e.message ?: "Connection failed").toString().toByteArray())
+                    atomicWrite(file,JSONObject().put("next",retryUntil).put("error",e.message ?: uiText("Connection failed", "Anslutningen misslyckades")).toString().toByteArray())
                     throw e
                 }
             }
@@ -191,9 +191,9 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
             warning = listing.warning ?: warning
             RadarParser.links(listing.body)
         }.filter { it.time in now-5400..now+60 }.distinctBy { it.time }.takeLast(19)
-        check(links.isNotEmpty()) { "No recent radar observations published" }
+        check(links.isNotEmpty()) { uiText("No recent radar observations published", "Inga nya radarobservationer har publicerats") }
         val pixel = Projection.pixel(Projection.project(point.lat,point.lon))
-        check(pixel.first in 0.0..471.0 && pixel.second in 0.0..887.0) { "Point outside Swedish radar image" }
+        check(pixel.first in 0.0..471.0 && pixel.second in 0.0..887.0) { uiText("Point outside Swedish radar image", "Platsen ligger utanför den svenska radarbilden") }
         val left = (pixel.first-75).roundToInt().coerceIn(0,321); val top = (pixel.second-75).roundToInt().coerceIn(0,737)
         val images = mutableListOf<RadarImage>(); var failures = 0
         // Latest first makes a real observation usable while history is still loading.
@@ -203,10 +203,10 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
                 val p = http.get(link.url,86400,immutable=true,validate={ bytes ->
                     val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
                     BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
-                    check(options.outWidth==471 && options.outHeight==887) { "Radar geometry changed" }
+                    check(options.outWidth==471 && options.outHeight==887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
                 })
-                val full = BitmapFactory.decodeByteArray(p.bytes,0,p.bytes.size) ?: error("Invalid PNG")
-                check(full.width == 471 && full.height == 887) { "Radar geometry changed" }
+                val full = BitmapFactory.decodeByteArray(p.bytes,0,p.bytes.size) ?: error(uiText("Invalid PNG", "Ogiltig PNG-bild"))
+                check(full.width == 471 && full.height == 887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
                 val pixels=IntArray(150*150)
                 full.getPixels(pixels,0,150,left,top,150,150)
                 full.recycle()
@@ -216,9 +216,9 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
                 publish(images.sortedBy { it.time },SourceInfo(if(now-links.last().time>900) "Old observations" else "Available",p.fetched,warning))
             } catch(e: CancellationException) { throw e } catch(_: Exception) { failures++ }
         }
-        check(images.isNotEmpty()) { "Radar PNG download/decoding failed" }
+        check(images.isNotEmpty()) { uiText("Radar PNG download/decoding failed", "Det gick inte att hämta eller läsa radarbilden") }
         publish(images.sortedBy { it.time },SourceInfo(if(now-images.maxOf { it.time }>900) "Old observations" else "Available",images.maxOf { it.fetched },
-            if(failures>0) "$failures missing frames; gaps retained" else warning))
+            if(failures>0) (if (AppLanguage.swedish) "Antal saknade bilder: $failures. Luckorna finns kvar." else "$failures missing frames; gaps retained") else warning))
         http.prune()
     }
 }
@@ -247,9 +247,9 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
         mutable.update {it.copy(refreshing=false)}
         locationMutable.update {it.copy(searching=false,locating=false)}
     }
-    private fun saveLocations(book: LocationBook) {
+    private fun saveLocations(book: LocationBook, removedPlace: RemovedPlace? = locations.value.removedPlace) {
         prefs.edit().putString("locations-v1",book.encode()).apply()
-        locationMutable.update {it.copy(book=book)}
+        locationMutable.update {it.copy(book=book, removedPlace=removedPlace)}
         if(state.value.point.key==book.point.key) {
             mutable.update {it.copy(point=book.point)}
         } else {
@@ -265,8 +265,20 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
     fun selectPlace(id: String) {cancelLocation(); saveLocations(locations.value.book.select(id))}
     fun addPlace(result: PlaceResult) {cancelLocation(); saveLocations(locations.value.book.add(result))}
     fun renamePlace(id: String, name: String) {saveLocations(locations.value.book.rename(id,name))}
-    fun favouritePlace(id: String) {saveLocations(locations.value.book.favourite(id))}
-    fun removePlace(id: String) {cancelLocation(); saveLocations(locations.value.book.remove(id))}
+    fun favouritePlace(id: String) {
+        val updated = locations.value.favouritePlace(id)
+        saveLocations(updated.book, updated.removedPlace)
+    }
+    fun removePlace(id: String) {
+        val updated = locations.value.removePlace(id)
+        if (updated === locations.value) return
+        cancelLocation()
+        saveLocations(updated.book, updated.removedPlace)
+    }
+    fun undoPlaceRemoval() {
+        val updated = locations.value.undoRemoval()
+        saveLocations(updated.book, updated.removedPlace)
+    }
     fun searchPlaces(query: String) {
         searchJob?.cancel()
         val text=query.take(100)
@@ -278,7 +290,7 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
                 val results=repository.searchPlaces(text)
                 locationMutable.update {if(it.query==text) it.copy(results=results,searching=false) else it}
             } catch(e: CancellationException) {throw e} catch(_: Exception) {
-                locationMutable.update {if(it.query==text) it.copy(searching=false,searchError="Search unavailable. Check your connection and try again.") else it}
+                locationMutable.update {if(it.query==text) it.copy(searching=false,searchError=uiText("Search unavailable. Check your connection and try again.", "Sökningen är inte tillgänglig. Kontrollera anslutningen och försök igen.")) else it}
             }
         }
     }
@@ -303,7 +315,7 @@ class DrizzleViewModel(app: Application): AndroidViewModel(app) {
                 }
                 locationMutable.update {it.copy(locating=false,locationError=issue)}
             } catch(e: CancellationException) {throw e} catch(e: Exception) {
-                android.util.Log.w("CloudbreakLocation", "Foreground location fix failed", e)
+                android.util.Log.w("CloudbreakLocation", uiText("Foreground location fix failed", "Det gick inte att fastställa positionen i förgrunden"), e)
                 val issue = when {
                     !hasLocationPermission(getApplication()) -> LocationIssue.PERMISSION
                     e is PhoneLocationException -> e.issue

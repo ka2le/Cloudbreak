@@ -36,8 +36,8 @@ object ForecastNotifications {
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
     fun createChannel(context: Context) {
         manager(context).createNotificationChannel(NotificationChannel(CHANNEL,
-            context.getString(R.string.daily_forecast), NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = context.getString(R.string.forecast_channel_description)
+            context.interfaceContext().getString(R.string.daily_forecast), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = context.interfaceContext().getString(R.string.forecast_channel_description)
             setShowBadge(false)
         })
     }
@@ -138,7 +138,7 @@ object ForecastNotifications {
         if (scheduler.getPendingJob(id)?.extras?.let { it.getLong("due") == due &&
                 it.getString("generation") == extras.getString("generation") } == true) return
         val result = scheduleDeliveryJob(context, id, extras, scheduler::schedule)
-        status(context, context.getString(if (result == JobScheduler.RESULT_SUCCESS) R.string.forecast_waiting else R.string.forecast_schedule_failed))
+        status(context, context.interfaceContext().getString(if (result == JobScheduler.RESULT_SUCCESS) R.string.forecast_waiting else R.string.forecast_schedule_failed))
     }
 
     /** Ordinary jobs can remain deferred all night in Doze, even after an idle alarm fires.
@@ -178,7 +178,7 @@ object ForecastNotifications {
         if (!valid(context, extras, now) || location(context) != book) return
         val day = Instant.ofEpochSecond(extras.getLong("due")).atZone(weatherZone).toLocalDate()
         val text = dailyForecastText(forecast, settings(context), day, now,
-            book.currentFixed.takeIf { book.selectedId == CURRENT_LOCATION }, book.point.name, nowcast)
+            book.currentFixed.takeIf { book.selectedId == CURRENT_LOCATION }, book.displayName, nowcast)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val preview = extras.getBoolean("preview")
@@ -198,8 +198,8 @@ object ForecastNotifications {
             manager(context).notify(if (preview) PREVIEW_NOTIFICATION else NOTIFICATION, notification)
             preferences(context).edit().putString("last-details", text.details).apply()
             if (!preview) preferences(context).edit().putString("delivered", date(extras.getLong("due"))).apply()
-            status(context, context.getString(R.string.forecast_sent, timeLabel(now)))
-        } catch (_: SecurityException) { status(context, context.getString(R.string.forecast_blocked)) }
+            status(context, context.interfaceContext().getString(R.string.forecast_sent, timeLabel(now)))
+        } catch (_: SecurityException) { status(context, context.interfaceContext().getString(R.string.forecast_blocked)) }
     }
 }
 
@@ -240,7 +240,7 @@ class ForecastNotificationJob : JobService() {
                     }
                 }
                 ensureActive()
-                if (epoch() - forecast.fetched > 24 * 3600) error("Forecast cache too old")
+                if (epoch() - forecast.fetched > 24 * 3600) error(uiText("Forecast cache too old", "Den sparade prognosen är för gammal"))
                 if (ForecastNotifications.location(this@ForecastNotificationJob) != book) {
                     retry = true // A place changed during the fetch; never relabel an old-point result.
                 } else ForecastNotifications.post(this@ForecastNotificationJob, params.extras, book, forecast, nowcast)

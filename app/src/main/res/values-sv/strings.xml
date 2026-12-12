@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Cloudbreak</string>
+    <string name="daily_forecast">Daglig prognos</string>
+    <string name="forecast_channel_description">Dina valda dagliga vädervärden</string>
+    <string name="forecast_notification">Avisering om daglig prognos</string>
+    <string name="forecast_time">%1$s</string>
+    <string name="forecast_selected_place">%1$s</string>
+    <string name="forecast_last_fix">telefonens senaste position</string>
+    <string name="forecast_rain_amount">Regn, mm</string>
+    <string name="forecast_snow_amount">Snö, mm</string>
+    <string name="forecast_rain_risk" formatted="false">Regnrisk · %</string>
+    <string name="forecast_delivery_details">Senaste leveransen</string>
+    <string name="forecast_close">Stäng</string>
+    <string name="forecast_send_now">Skicka nu</string>
+    <string name="forecast_android_settings">Androids aviseringsinställningar</string>
+    <string name="forecast_blocked">Aviseringar blockerade · tillåt i Androids inställningar</string>
+    <string name="forecast_waiting">Väntar på prognos · nätanslutning krävs</string>
+    <string name="forecast_schedule_failed">Kunde inte schemalägga · öppna igen och försök på nytt</string>
+    <string name="forecast_sent">Skickad · %1$s</string>
+    <string name="forecast_delivery_note" formatted="false">mm och % gäller kl. 00–24. % är den högsta sannolikheten under en enskild timme. Tider visas inte i aviseringen. Android kan fördröja leveransen.</string>
+    <string name="forecast_clock_title">Leveranstid</string>
+    <string name="forecast_save">Spara</string>
+    <string name="forecast_cancel">Avbryt</string>
+    <string name="forecast_background_delivery">Leverans i bakgrunden</string>
+    <string name="forecast_alarm_allowed">Alarm och påminnelser · på</string>
+    <string name="forecast_alarm_allow">Alarm och påminnelser · tillåt</string>
+    <string name="forecast_battery_settings">Batteriinställningar</string>
+    <string name="forecast_background_help">Tillåt Alarm och påminnelser för leverans vid vald tid. Appen vaknar en kort stund för att hämta och skicka prognosen och stannar sedan. Utan behörigheten kan Android fördröja larmet.\n\nOm leveransen fortfarande dröjer väljer du Batteri → Obegränsad i batteriinställningarna. På Samsung tar du också bort Cloudbreak från appar i vila och djup vila och lägger till den bland appar som aldrig försätts i vila.\n\nInternetanslutning och aviseringsbehörighet krävs. Androids kvoter, batteribegränsningar eller avbruten anslutning kan ändå fördröja leveransen. Efter tvångsstopp krävs att du öppnar appen igen.</string>
+</resources>

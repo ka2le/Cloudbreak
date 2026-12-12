@@ -51,7 +51,7 @@ data class DailyForecastSettings(
         .put("layout", layout?.encode() ?: JSONObject.NULL).put("cues", cues.encode()).toString()
     companion object {
         fun decode(body: String?): DailyForecastSettings = runCatching {
-            val json = JSONObject(body ?: error("No notification settings"))
+            val json = JSONObject(body ?: error(uiText("No notification settings", "Inga aviseringsinställningar")))
             var data = json.getString("data").split(',').mapNotNull { name ->
                 ForecastDatum.entries.find { it.name == name }
             }.toSet()
@@ -145,7 +145,7 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
     val end = day.plusDays(1).atStartOfDay(weatherZone).toEpochSecond()
     val bucket = dailyBuckets(forecast?.hours.orEmpty(), day, end, nowcast, now).single()
     val periods = dayPartValues(forecast, settings, day, nowcast = nowcast, now = now)
-    fun value(v: Double?, digits: Int = 0): String = v?.let { String.format(Locale.US, "%.${digits}f", it) } ?: "—"
+    fun value(v: Double?, digits: Int = 0): String = v?.let { String.format(AppLanguage.locale, "%.${digits}f", it) } ?: "—"
     fun mark(present: Boolean, complete: Boolean) = if (present && !complete) "*" else ""
     fun part(datum: ForecastDatum): String = when (datum) {
         ForecastDatum.TEMPERATURE -> (if (bucket.temperature == null) "— °C" else "${value(bucket.temperature)}–${value(bucket.temperatureMax)} °C") +
@@ -153,7 +153,7 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
         ForecastDatum.PRECIPITATION -> "${value(bucket.amount, 1)} mm" + mark(bucket.amount != null, bucket.amountCoverage >= 1.0)
         ForecastDatum.RAIN_RISK -> "${value(bucket.probability)}%" + mark(bucket.probability != null, bucket.probabilityComplete)
         ForecastDatum.WIND -> "${value(bucket.wind, 1)} m/s" + mark(bucket.wind != null, bucket.windComplete) +
-            " · gust ${value(bucket.gust, 1)}" + mark(bucket.gust != null, bucket.gustComplete)
+            (if (AppLanguage.swedish) " · byvind ${value(bucket.gust, 1)}" else " · gust ${value(bucket.gust, 1)}") + mark(bucket.gust != null, bucket.gustComplete)
         ForecastDatum.LOCATION -> pointName ?: "—"
         ForecastDatum.DATE -> dateLabel(bucket.start)
         ForecastDatum.WEATHER -> forecastWeatherIcon(bucket.weatherCode, bucket.isDay, bucket.weatherType.precipitation)
@@ -165,7 +165,7 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
             if (it == ForecastDatum.PERIODS) periods.map { value -> value.detail } else emptyList()) }
     val titlePieces = pieces(ForecastRow.TITLE)
     val bodyPieces = pieces(ForecastRow.TEXT)
-    val title = (if (stale) "Saved · " else "") + titlePieces.joinToString(" · ") { it.text }
+    val title = (if (stale) uiText("Saved · ", "Sparad · ") else "") + titlePieces.joinToString(" · ") { it.text }
     val body = bodyPieces.joinToString(" · ") { it.text }
     val callouts = settings.calloutParts()
     val temperatureChange = dailyTemperatureChange(forecast, day, callouts)
@@ -176,23 +176,23 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
     val summary = listOf(title, body).filter { it.isNotBlank() }.joinToString("\n")
     val details = buildList {
         add(summary)
-        add("$temperatureRange = full calendar-day minimum–maximum hourly temperature (00–24 Stockholm); * = partial coverage.")
-        add(if (temperatureChange.isNotEmpty()) "$temperatureChange vs yesterday: mean temperature between configured callouts $comparisonSpan Stockholm on each date, rounded to whole °C. Time-weighted linear interpolation between adjacent hourly samples. Open-Meteo past-day model data; not station observations."
-            else "Yesterday comparison unavailable: complete temperatures required across $comparisonSpan Stockholm on both dates.")
-        if (summary.contains('*')) add("* Partial day")
-        if (ForecastDatum.RAIN_RISK in settings.data) add("% = highest hourly precipitation chance")
-        if (ForecastDatum.WEATHER in settings.data) add("Weather icon = actual local-noon forecast symbol")
+        add((if (AppLanguage.swedish) "$temperatureRange = lägsta och högsta timtemperatur under kalenderdygnet (00–24, Stockholmstid). * betyder ofullständigt underlag." else "$temperatureRange = full calendar-day minimum–maximum hourly temperature (00–24 Stockholm); * = partial coverage."))
+        add(if (temperatureChange.isNotEmpty()) (if (AppLanguage.swedish) "$temperatureChange jämfört med i går: medeltemperaturen mellan valda tidpunkter $comparisonSpan i Stockholmstid för respektive dag, avrundad till hela °C. Tidsvägd linjär interpolering mellan intilliggande timvärden. Gårdagens värden är modelldata från Open-Meteo och kommer inte från mätstationer." else "$temperatureChange vs yesterday: mean temperature between configured callouts $comparisonSpan Stockholm on each date, rounded to whole °C. Time-weighted linear interpolation between adjacent hourly samples. Open-Meteo past-day model data; not station observations.")
+            else (if (AppLanguage.swedish) "Jämförelse med i går saknas. Båda dagarna behöver fullständiga temperaturdata för $comparisonSpan i Stockholmstid." else "Yesterday comparison unavailable: complete temperatures required across $comparisonSpan Stockholm on both dates."))
+        if (summary.contains('*')) add(uiText("* Partial day", "* Del av dygnet"))
+        if (ForecastDatum.RAIN_RISK in settings.data) add(uiText("% = highest hourly precipitation chance", "% = högsta nederbördssannolikhet under en enskild timme"))
+        if (ForecastDatum.WEATHER in settings.data) add(uiText("Weather icon = actual local-noon forecast symbol", "Vädersymbol = prognossymbolen för klockan 12 lokal tid"))
         if (ForecastDatum.PERIODS in settings.data) {
             addAll(periods.map { it.detail })
             val coverage = listOf(settings.rainStart, settings.rainEnd).joinToString("–") { String.format(Locale.US, "%02d:%02d", it / 60, it % 60) }
-            add(if (settings.catchRain) "Wet symbols cover $coverage, assigned to nearest visible weather slot; probability alone never creates a rain icon. Temperature uses its own selected time/window. ☂ = precipitation with unknown phase."
-                else "Symbols use the sample nearest each selected time.")
+            add(if (settings.catchRain) (if (AppLanguage.swedish) "Nederbördssymbolerna täcker $coverage och visas vid närmaste synliga prognostid. Enbart sannolikheten ger aldrig en regnsymbol. Temperaturen använder den egna valda tiden eller perioden. ☂ = okänd nederbördstyp." else "Wet symbols cover $coverage, assigned to nearest visible weather slot; probability alone never creates a rain icon. Temperature uses its own selected time/window. ☂ = precipitation with unknown phase.")
+                else uiText("Symbols use the sample nearest each selected time.", "Symbolerna använder värdet närmast varje vald tidpunkt."))
         }
-        if (ForecastDatum.PRECIPITATION in settings.data) add("mm = precipitation, including snow")
+        if (ForecastDatum.PRECIPITATION in settings.data) add(uiText("mm = precipitation, including snow", "mm = nederbörd, inklusive snö"))
         add("${dateLabel(bucket.start)} · 00–24 Stockholm")
         pointName?.let { add(it) }
-        add(forecast?.let { "Open-Meteo · ${dateLabel(it.fetched)} ${timeLabel(it.fetched)}" } ?: "Forecast unavailable")
-        lastPhoneFix?.let { add("Phone fix · ${dateLabel(it)} ${timeLabel(it)}") }
+        add(forecast?.let { "Open-Meteo · ${dateLabel(it.fetched)} ${timeLabel(it.fetched)}" } ?: uiText("Forecast unavailable", "Prognos saknas"))
+        lastPhoneFix?.let { add((if (AppLanguage.swedish) "Telefonens position · ${dateLabel(it)} ${timeLabel(it)}" else "Phone fix · ${dateLabel(it)} ${timeLabel(it)}")) }
     }.joinToString("\n")
     return renderNotificationObjects(forecast, settings, day,
         DailyForecastText(title, body, details, titlePieces, bodyPieces, temperatureChange, temperatureRange), pointName, nowcast, now)

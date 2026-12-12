@@ -2,23 +2,23 @@ package dev.kalle.discgolfdrizzle
 
 /** Describe the rendered symbol, including a provider-comparison precipitation override. */
 fun weatherSymbolDescription(code: Int?, type: PrecipitationType? = null): String {
-    if (code in listOf(95, 96, 97, 99) && type != null) return "Thunderstorms with ${type.label.lowercase()}"
+    if (code in listOf(95, 96, 97, 99) && type != null) return (if (AppLanguage.swedish) "Åska med ${type.label.lowercase()}" else "Thunderstorms with ${type.label.lowercase()}")
     if (type != null && type != precipitationType(code)) return type.label
     return when (code) {
-        0 -> "Clear"
-        1 -> "Mostly clear"
-        2 -> "Partly cloudy"
-        3 -> "Overcast"
-        45 -> "Fog"
-        48 -> "Freezing fog"
-        51, 53, 55 -> "Drizzle"
-        56, 57 -> "Freezing drizzle"
-        61, 63, 65 -> "Rain"
-        66, 67 -> "Freezing rain"
-        80, 81, 82 -> "Rain showers"
-        71, 73, 75, 77 -> "Snow"
-        85, 86 -> "Snow showers"
-        95, 96, 97, 99 -> "Thunderstorms"
-        else -> "Weather unavailable"
+        0 -> uiText("Clear", "Klart")
+        1 -> uiText("Mostly clear", "Mestadels klart")
+        2 -> uiText("Partly cloudy", "Halvklart")
+        3 -> uiText("Overcast", "Mulet")
+        45 -> uiText("Fog", "Dimma")
+        48 -> uiText("Freezing fog", "Underkyld dimma")
+        51, 53, 55 -> uiText("Drizzle", "Duggregn")
+        56, 57 -> uiText("Freezing drizzle", "Underkylt duggregn")
+        61, 63, 65 -> uiText("Rain", "Regn")
+        66, 67 -> uiText("Freezing rain", "Underkylt regn")
+        80, 81, 82 -> uiText("Rain showers", "Regnskurar")
+        71, 73, 75, 77 -> uiText("Snow", "Snö")
+        85, 86 -> uiText("Snow showers", "Snöbyar")
+        95, 96, 97, 99 -> uiText("Thunderstorms", "Åska")
+        else -> uiText("Weather unavailable", "Väderuppgifter saknas")
     }
 }

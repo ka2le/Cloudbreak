@@ -44,6 +44,26 @@ class LocationsTest {
         assertEquals(remaining,remaining.remove(remaining.selectedId))
     }
 
+    @Test fun undoMergesRenamedPlaceAndPreservesLaterChoices() {
+        val book = LocationBook.initial().add(north).add(south)
+        val id = book.places[1].id
+        val original = book.rename(id, "Family").favourite(id).select(id)
+        val deleted = LocationState(original, query = "Fa").removePlace(id)
+        val fallback = deleted.book.selectedId
+        val latest = deleted.copy(book = deleted.book.select(book.selectedId)).favouritePlace(fallback)
+        val restored = latest.undoRemoval()
+        assertEquals(original.places, restored.book.places)
+        assertEquals(book.selectedId, restored.book.selectedId)
+        assertEquals(fallback, restored.book.favouriteId)
+        assertEquals("Fa", restored.query)
+        assertNull(restored.removedPlace)
+        assertEquals(id, deleted.undoRemoval().book.favouriteId)
+        assertEquals(fallback, deleted.undoRemoval().book.selectedId)
+        val added = deleted.book.add(north)
+        assertEquals(added, deleted.copy(book = added).undoRemoval().book)
+        assertNull(LocationState().removePlace("initial").removedPlace)
+    }
+
     @Test fun currentLocationReopensWithItsLastActualFixAndSavedPlacesRemain() {
         val saved=LocationBook.initial().add(north)
         val book=saved.current(Point("Phone fix",59.87,17.64),12345)

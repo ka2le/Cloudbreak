@@ -51,7 +51,7 @@ data class LocationBook(
             return LocationBook(listOf(place),place.id,place.id)
         }
         fun decode(body: String?, legacy: Point = Point()): LocationBook = runCatching {
-            val root=JSONObject(body ?: error("No saved locations"))
+            val root=JSONObject(body ?: error(uiText("No saved locations", "Inga sparade platser")))
             fun point(json: JSONObject) = Point(json.getString("name"),json.getDouble("lat"),json.getDouble("lon"))
             val array=root.getJSONArray("places")
             val places=(0 until array.length()).mapNotNull {i -> runCatching {
@@ -68,26 +68,52 @@ data class LocationBook(
     }
 }
 
-enum class LocationIssue(val message: String, val action: String) {
+enum class LocationIssue(private val messageEn: String, private val actionEn: String) {
     PERMISSION("Location permission is off", "Allow location"),
     APP_PERMISSION("Location permission blocked", "App permissions"),
     SERVICES("Phone location is turned off", "Turn on location"),
     TIMEOUT("Couldn’t get a location fix", "Try again"),
-    UNAVAILABLE("No location provider is available", "Try again")
+    UNAVAILABLE("No location provider is available", "Try again");
+
+    val message: String get() = enumText(messageEn)
+    val action: String get() = enumText(actionEn)
 }
 
 class PhoneLocationException(val issue: LocationIssue) : IllegalStateException(issue.message)
 
+data class RemovedPlace(val place: SavedPlace, val index: Int, val restoreFavourite: Boolean)
+
 data class LocationState(
     val book: LocationBook = LocationBook.initial(), val query: String = "",
     val results: List<PlaceResult> = emptyList(), val searching: Boolean = false,
-    val searchError: String? = null, val locating: Boolean = false, val locationError: LocationIssue? = null
-)
+    val searchError: String? = null, val locating: Boolean = false, val locationError: LocationIssue? = null,
+    val removedPlace: RemovedPlace? = null
+) {
+    fun removePlace(id: String): LocationState {
+        val index = book.places.indexOfFirst { it.id == id }
+        if (index < 0 || book.places.size == 1) return this
+        return copy(book = book.remove(id), removedPlace = RemovedPlace(book.places[index], index, book.favouriteId == id))
+    }
+
+    fun favouritePlace(id: String) = copy(book = book.favourite(id),
+        removedPlace = removedPlace?.copy(restoreFavourite = false))
+
+    fun undoRemoval(): LocationState {
+        val removed = removedPlace ?: return this
+        val place = removed.place
+        if (book.places.any { it.id == place.id || it.point.key == place.point.key })
+            return copy(removedPlace = null)
+        val places = book.places.toMutableList()
+        places.add(removed.index.coerceAtMost(places.size), place)
+        return copy(book = book.copy(places = places,
+            favouriteId = if (removed.restoreFavourite) place.id else book.favouriteId), removedPlace = null)
+    }
+}
 
 object PlaceParser {
     fun parse(body: String): List<PlaceResult> {
         val root=JSONObject(body.removePrefix("\uFEFF"))
-        check(!root.optBoolean("error")) {"Location search unavailable"}
+        check(!root.optBoolean("error")) {uiText("Location search unavailable", "Platssökning är inte tillgänglig")}
         val results=root.optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).mapNotNull {i -> runCatching {
             val item=results.getJSONObject(i)

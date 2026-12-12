@@ -1,7 +1,10 @@
 package dev.kalle.discgolfdrizzle
 
 /** App interpretation, separate from provider WMO codes and precipitation quantities. */
-enum class PrecipitationType(val label: String) { RAIN("Rain"), SNOW("Snow"), MIXED("Mixed rain and snow") }
+enum class PrecipitationType(private val labelEn: String) {
+    RAIN("Rain"), SNOW("Snow"), MIXED("Mixed rain and snow");
+    val label: String get() = enumText(labelEn)
+}
 
 fun precipitationType(code: Int?): PrecipitationType? = when (code) {
     51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> PrecipitationType.RAIN
@@ -49,15 +52,15 @@ fun weatherType(primary: PrecipitationType?, code: Int?, time: Long, nowcast: No
     val secondary = symbol?.let { metPrecipitationType(it.code) }
     val result = combinedType(primary, secondary)
     val detail = buildString {
-        append("Open-Meteo: ${primary?.label ?: "weather code ${code ?: "unavailable"}"}")
+        append((if (AppLanguage.swedish) "Open-Meteo: ${primary?.label ?: "väderkod ${code ?: "saknas"}"}" else "Open-Meteo: ${primary?.label ?: "weather code ${code ?: "unavailable"}"}"))
         if (symbol != null) {
-            append("; MET Norway: ${symbol.code}, ${timeLabel(symbol.start)}–${timeLabel(symbol.end)}")
-            append(" (updated ${timeLabel(nowcast.updated)}, fetched ${timeLabel(nowcast.fetched)})")
-        } else append("; MET type unavailable for this time")
+            append((if (AppLanguage.swedish) ". MET Norway: ${symbol.code}, ${timeLabel(symbol.start)}–${timeLabel(symbol.end)}" else "; MET Norway: ${symbol.code}, ${timeLabel(symbol.start)}–${timeLabel(symbol.end)}"))
+            append((if (AppLanguage.swedish) " (uppdaterad ${timeLabel(nowcast.updated)}, hämtad ${timeLabel(nowcast.fetched)})" else " (updated ${timeLabel(nowcast.updated)}, fetched ${timeLabel(nowcast.fetched)})"))
+        } else append(uiText("; MET type unavailable for this time", ". Typ från MET saknas för den här tiden"))
         when {
-            primary != null && secondary != null && primary != secondary -> append("; mixed symbol: sources disagree on rain/snow or include sleet")
-            result == PrecipitationType.MIXED -> append("; mixed rain/snow forecast")
-            primary != null && primary == secondary -> append("; precipitation types agree")
+            primary != null && secondary != null && primary != secondary -> append(uiText("; mixed symbol: sources disagree on rain/snow or include sleet", ". Blandad symbol: källorna anger olika nederbördstyper eller snöblandat regn"))
+            result == PrecipitationType.MIXED -> append(uiText("; mixed rain/snow forecast", ". Prognos med både regn och snö"))
+            primary != null && primary == secondary -> append(uiText("; precipitation types agree", ". Samstämmiga nederbördstyper"))
         }
     }
     return WeatherType(result, detail)

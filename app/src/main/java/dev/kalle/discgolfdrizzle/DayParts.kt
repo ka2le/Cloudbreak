@@ -7,8 +7,14 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
-enum class TemperatureMode(val label: String) { AT_TIME("At time"), LOWEST("Lowest"), AVERAGE("Average"), RANGE("Min–max") }
-enum class ForecastRow(val label: String) { TITLE("Title row"), TEXT("Text row") }
+enum class TemperatureMode(private val labelEn: String) {
+    AT_TIME("At time"), LOWEST("Lowest"), AVERAGE("Average"), RANGE("Min–max");
+    val label: String get() = enumText(labelEn)
+}
+enum class ForecastRow(private val labelEn: String) {
+    TITLE("Title row"), TEXT("Text row");
+    val label: String get() = enumText(labelEn)
+}
 
 data class DayPart(
     val name: String, val minute: Int, val mode: TemperatureMode, val radius: Int = 120,
@@ -51,7 +57,7 @@ fun dayPartValues(forecast: Forecast?, settings: DailyForecastSettings, day: Loc
                     else -> null
                 }
                 wet?.let { add(WetEvent(((maxOf(h.start, coverageStart) + minOf(h.end, coverageEnd)) / 2), it.first, it.second, h.amount ?: 0.0,
-                    type, "Open-Meteo components ${timeLabel(h.start)}–${timeLabel(h.end)}: ${type?.label ?: "unknown phase"}")) }
+                    type, (if (AppLanguage.swedish) "Delvärden från Open-Meteo ${timeLabel(h.start)}–${timeLabel(h.end)}: ${type?.label ?: "okänd nederbördstyp"}" else "Open-Meteo components ${timeLabel(h.start)}–${timeLabel(h.end)}: ${type?.label ?: "unknown phase"}"))) }
             }
             if (h.end >= coverageStart && h.end < coverageEnd) {
                 val rank = when (h.weatherCode) {
@@ -97,7 +103,7 @@ fun dayPartValues(forecast: Forecast?, settings: DailyForecastSettings, day: Loc
             if (left?.temperature != null && right?.temperature != null && right.end - left.end == 3600L)
                 left.temperature + (right.temperature - left.temperature) * (target - left.end) / 3600.0 else null
         }
-        fun number(v: Double?) = v?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
+        fun number(v: Double?) = v?.let { String.format(AppLanguage.locale, "%.0f", it) } ?: "—"
         val partial = part.mode != TemperatureMode.AT_TIME && known.isNotEmpty() && known.size < expected
         val temperature = when (part.mode) {
             TemperatureMode.AT_TIME -> number(at)
@@ -115,16 +121,16 @@ fun dayPartValues(forecast: Forecast?, settings: DailyForecastSettings, day: Loc
             if (settings.catchRain && index in incomplete) "*" else ""
         val text = listOfNotNull(temperature.takeIf { part.temperature }, icon.takeIf { part.weather }).joinToString(" ")
         val detail = buildString {
-            append("${part.name} · ${part.time} · ${part.description}: $text")
-            if (part.time != timeLabel(target)) append(" · actual ${timeLabel(target)} after clock change")
+            append("${part.displayName} · ${part.time} · ${part.description}: $text")
+            if (part.time != timeLabel(target)) append((if (AppLanguage.swedish) " · faktisk tid ${timeLabel(target)} efter tidsomställning" else " · actual ${timeLabel(target)} after clock change"))
             if (part.mode != TemperatureMode.AT_TIME) append(" · ${timeLabel(from)}–${timeLabel(until)}")
-            else if (at != null && hours.none { it.end == target }) append(" · interpolated adjacent hourly samples")
-            if (part.weather && wet != null) append(" · wet forecast near ${timeLabel(wet.time)}")
-            else if (part.weather) append(" · symbol at ${sample?.let { timeLabel(it.end) } ?: "—"}")
+            else if (at != null && hours.none { it.end == target }) append(uiText(" · interpolated adjacent hourly samples", " · interpolerat mellan intilliggande timvärden"))
+            if (part.weather && wet != null) append((if (AppLanguage.swedish) " · nederbörd i prognosen nära ${timeLabel(wet.time)}" else " · wet forecast near ${timeLabel(wet.time)}"))
+            else if (part.weather) append((if (AppLanguage.swedish) " · symbol för ${sample?.let { timeLabel(it.end) } ?: "—"}" else " · symbol at ${sample?.let { timeLabel(it.end) } ?: "—"}"))
             if (part.weather) {
                 if (wet != null) append(" · " + assigned[index].orEmpty().map { it.detail }.filter { it.isNotBlank() }.distinct().joinToString("; "))
                 else append(" · ${pointType.detail}")
-                if (wetType == PrecipitationType.MIXED) append(" · mixed rain/snow evidence in this callout's coverage; not a claim of observed sleet")
+                if (wetType == PrecipitationType.MIXED) append(uiText(" · mixed rain/snow evidence in this callout's coverage; not a claim of observed sleet", " · tecken på både regn och snö under perioden, inte en observation av snöblandat regn"))
             }
         }
         DayPartValue(text, detail)

@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
@@ -42,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +60,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
@@ -74,11 +79,11 @@ private val Chance = Color(0xFFCBD5DE)
 private val PointGreen = Color(0xFFB6F28A)
 private val Blue = Color(0xFF4DA3E3)
 private val Amber = Color(0xFFE6C47F)
-private fun number(v: Double?, digits: Int = 1): String = v?.let { String.format(Locale.US,"%.${digits}f",it) } ?: "—"
-private fun age(time: Long?, now: Long): String = time?.let { val m = ((now-it).coerceAtLeast(0)/60); if(m<60) "${m}m ago" else "${m/60}h ${m%60}m ago" } ?: "no data"
+private fun number(v: Double?, digits: Int = 1): String = v?.let { String.format(AppLanguage.locale,"%.${digits}f",it) } ?: "—"
+private fun age(time: Long?, now: Long): String = time?.let { val m = ((now-it).coerceAtLeast(0)/60); if(m<60) (if (AppLanguage.swedish) "för ${m} min sedan" else "${m}m ago") else (if (AppLanguage.swedish) "för ${m/60} tim ${m%60} min sedan" else "${m/60}h ${m%60}m ago") } ?: uiText("no data", "data saknas")
 
 @Composable
-private fun Glyph(kind: String, color: Color = Paper, modifier: Modifier = Modifier) {
+internal fun Glyph(kind: String, color: Color = Paper, modifier: Modifier = Modifier) {
     Canvas(modifier.size(22.dp)) {
         val s = size.width/24
         fun line(x: Float,y: Float,xx: Float,yy: Float) = drawLine(color,Offset(x*s,y*s),Offset(xx*s,yy*s),1.7f*s,androidx.compose.ui.graphics.StrokeCap.Round)
@@ -86,6 +91,7 @@ private fun Glyph(kind: String, color: Color = Paper, modifier: Modifier = Modif
             "left" -> { line(14f,6f,8f,12f); line(8f,12f,14f,18f) }
             "right" -> { line(10f,6f,16f,12f); line(16f,12f,10f,18f) }
             "down" -> { line(6f,9f,12f,15f); line(12f,15f,18f,9f) }
+            "up" -> { line(6f,15f,12f,9f); line(12f,9f,18f,15f) }
             "edit" -> { line(5f,17f,16f,6f); line(8f,20f,19f,9f); line(16f,6f,19f,9f); line(5f,17f,4f,21f); line(4f,21f,8f,20f); line(18f,4f,21f,7f) }
             "star" -> {
                 val path=Path()
@@ -122,6 +128,10 @@ fun DrizzleApp(model: DrizzleViewModel) {
     val s by model.state.collectAsStateWithLifecycle()
     val locations by model.locations.collectAsStateWithLifecycle()
     var locationMenu by remember {mutableStateOf(false)}
+    var returnToSettings by remember { mutableStateOf(false) }
+    val settingsScroll = rememberScrollState()
+    var appOptions by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<String?>(null) }
     val context=LocalContext.current
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {grants ->
         if(grants.values.any {it}) model.useCurrentLocation() else model.locationDenied(
@@ -131,7 +141,12 @@ fun DrizzleApp(model: DrizzleViewModel) {
         if(hasLocationPermission(context) && context.getSystemService(android.location.LocationManager::class.java).isLocationEnabled)
             model.useCurrentLocation()
     }
-    fun closeLocations() {locationMenu=false; model.searchPlaces("")}
+    fun closeLocations(cancelled: Boolean = false) {
+        locationMenu=false
+        model.searchPlaces("")
+        if (cancelled && returnToSettings) sheet="settings"
+        returnToSettings=false
+    }
     fun currentLocation() {
         closeLocations()
         if(hasLocationPermission(context)) model.useCurrentLocation()
@@ -148,7 +163,6 @@ fun DrizzleApp(model: DrizzleViewModel) {
     }
     var tab by rememberSaveableState("forecast")
     var scale by rememberSaveableState("hour")
-    var sheet by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val dayScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -187,7 +201,7 @@ fun DrizzleApp(model: DrizzleViewModel) {
             Column(Modifier.background(Ink).navigationBarsPadding().padding(horizontal=16.dp,vertical=6.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(3.dp)) {
-                        listOf("forecast" to "Forecast","radar" to "Radar").forEach { (key,title) ->
+                        listOf("forecast" to uiText("Forecast", "Prognos"),"radar" to "Radar").forEach { (key,title) ->
                             val active = tab==key
                             Row(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if(active) Line else Color.Transparent).clickable { tab=key },horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                                 Glyph(if(key=="forecast") "chart" else "radar",if(active) Accent else Quiet)
@@ -195,7 +209,7 @@ fun DrizzleApp(model: DrizzleViewModel) {
                             }
                         }
                     }
-                    IconAction("now","Return to current weather",{tab="forecast";jump(epoch())},Quiet)
+                    IconAction("now",uiText("Return to current weather", "Tillbaka till aktuellt väder"),{tab="forecast";jump(epoch())},Quiet)
                 }
             }
         }) { insets ->
@@ -205,12 +219,13 @@ fun DrizzleApp(model: DrizzleViewModel) {
                     Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable {locationMenu=true}
-                                .semantics {contentDescription="${s.point.name}. Choose location"},verticalAlignment=Alignment.CenterVertically) {
-                                Text(s.point.name,fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
+                                .semantics {contentDescription=(if (AppLanguage.swedish) "${locations.book.displayName}. Välj plats" else "${locations.book.displayName}. Choose location")},verticalAlignment=Alignment.CenterVertically) {
+                                Text(locations.book.displayName,fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
                                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
                                 Spacer(Modifier.width(5.dp)); Glyph("down",Quiet,Modifier.size(14.dp))
                             }
-                            LocationMenu(locationMenu,locations,model,::closeLocations,::currentLocation,::recoverLocation)
+                            LocationMenu(locationMenu,locations,model,{ closeLocations() },::currentLocation,::recoverLocation,
+                                onCancel={ closeLocations(cancelled = true) })
                         }
                         if(tab=="forecast") {
                             Text("V${today.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())}",
@@ -219,35 +234,35 @@ fun DrizzleApp(model: DrizzleViewModel) {
                                 listOf("hour" to "clock","day" to "calendar").forEach { (value,icon) ->
                                     val color=if(scale==value) Accent else Quiet
                                     IconToggleButton(checked=scale==value,onCheckedChange={scale=value},
-                                        modifier=Modifier.size(48.dp).semantics { contentDescription=if(value=="hour") "Hourly forecast" else "Daily forecast" },
+                                        modifier=Modifier.size(48.dp).semantics { contentDescription=if(value=="hour") uiText("Hourly forecast", "Timprognos") else uiText("Daily forecast", "Daglig prognos") },
                                         colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=Line,checkedContentColor=Accent,contentColor=Quiet)) {
                                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                             Glyph(icon,color,Modifier.size(19.dp))
-                                            Text(if(value=="hour") "Hour" else "Day",color=color,fontSize=10.sp,lineHeight=12.sp)
+                                            Text(if(value=="hour") uiText("Hour", "Timme") else uiText("Day", "Dag"),color=color,fontSize=10.sp,lineHeight=12.sp)
                                         }
                                     }
                                 }
                             }
                             Spacer(Modifier.width(8.dp))
                         }
-                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) { IconAction("settings","Settings",{sheet="settings"},Quiet) }
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) { IconAction("settings",uiText("Settings", "Inställningar"),{sheet="settings"},Quiet) }
                     }
                     val fixOld=locations.book.selectedId==CURRENT_LOCATION && (locations.book.currentFixed?.let {s.clock-it>900} ?: true)
                     if(locations.locationError!=null) {
                         LocationRecovery(locations.locationError!!, ::recoverLocation)
-                        TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) { Text("Saved places",fontSize=12.sp) }
+                        TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) { Text(uiText("Saved places", "Sparade platser"),fontSize=12.sp) }
                     } else if(locations.locating || fixOld) {
                         TextButton(onClick={locationMenu=true},contentPadding=PaddingValues(0.dp)) {
-                            Text(if(locations.locating) "Finding your location…" else "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}",
+                            Text(if(locations.locating) uiText("Finding your location…", "Söker efter din plats…") else (if (AppLanguage.swedish) "Senaste position · ${locations.book.currentFixed?.let(::timeLabel) ?: "okänd"}" else "Last location fix · ${locations.book.currentFixed?.let(::timeLabel) ?: "unknown"}"),
                                 color=if(locations.locationError!=null || fixOld) Amber else Quiet,fontSize=12.sp)
                         }
                     }
                     // Routine cache ages are details. Only a meaningful loss of data gets a notice.
                     if(s.forecast!=null && (s.forecastSource.error!=null || s.clock-s.forecast!!.fetched>10800)) {
-                        TextButton(onClick={sheet="sources"},contentPadding=PaddingValues(0.dp)) { Text("Saved forecast",color=Amber,fontSize=13.sp) }
+                        TextButton(onClick={sheet="sources"},contentPadding=PaddingValues(0.dp)) { Text(uiText("Saved forecast", "Sparad prognos"),color=Amber,fontSize=13.sp) }
                     }
                     if(tab=="forecast") WeatherForecast(s,if(scale=="day") first else hourlyFirst,if(scale=="day") dayScroll else scroll,if(scale=="day") dailyCell else cell,scale=="day") else {
-                        RadarPanel(s) { sheet="evidence" }
+                        RadarPanel(s, locations.book.displayName) { sheet="evidence" }
                         NowcastStrip(s) { sheet="sources" }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -255,15 +270,22 @@ fun DrizzleApp(model: DrizzleViewModel) {
             }
         }
         sheet?.let { current ->
+            var detail by remember { mutableStateOf<String?>(null) }
+            val goBack: () -> Unit = { detail = null }
             ModalBottomSheet(onDismissRequest={sheet=null},containerColor=Panel,
-                sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=current=="notifications")) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=30.dp)) {
-                    when(current) {
-                        "settings" -> SettingsSheet({sheet=null;locationMenu=true},{sheet="sources"},{sheet="changes"},{sheet="notifications"})
-                        "notifications" -> NotificationSettings(s,locations.book)
-                        "changes" -> ChangesSheet(s)
-                        "evidence" -> { SheetTitle("Rain evidence"); Text(s.motion.reason,color=Quiet); Spacer(Modifier.height(18.dp)); SourcesSheet(s,false) }
-                        else -> SourcesSheet(s)
+                sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=current=="settings")) {
+                BackHandler(enabled=detail!=null, onBack=goBack)
+                val page = detail ?: current
+                val pageScroll = if (page=="settings") settingsScroll else rememberScrollState()
+                Column(Modifier.fillMaxWidth().verticalScroll(pageScroll).padding(horizontal=if(current=="settings") 20.dp else 24.dp).padding(bottom=30.dp)) {
+                    when(page) {
+                        "settings" -> SettingsSheet(locations.book, appOptions, { appOptions = !appOptions }, {
+                            returnToSettings=true; sheet=null; locationMenu=true
+                        }) { detail=it }
+                        "notifications" -> NotificationSettings(s,locations.book,goBack)
+                        "changes" -> ChangesSheet(s,goBack)
+                        "evidence" -> { SheetTitle(uiText("Rain evidence", "Regnunderlag")); Text(sourceText(s.motion.reason),color=Quiet); Spacer(Modifier.height(18.dp)); SourcesSheet(s,false) }
+                        else -> SourcesSheet(s,onBack=if (detail!=null) goBack else null)
                     }
                 }
             }
@@ -272,7 +294,15 @@ fun DrizzleApp(model: DrizzleViewModel) {
 }
 
 @Composable private fun rememberSaveableState(initial: String) = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
-@Composable private fun SheetTitle(title: String) { Text(title,fontSize=24.sp,fontWeight=FontWeight.Medium,modifier=Modifier.padding(bottom=20.dp)) }
+@Composable internal fun SettingsBack(onBack: () -> Unit) {
+    IconAction("left",uiText("Back to settings", "Tillbaka till inställningar"),onBack,Accent)
+}
+@Composable private fun SheetTitle(title: String, onBack: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+        if (onBack!=null) SettingsBack(onBack)
+        Text(title,fontSize=24.sp,fontWeight=FontWeight.Medium)
+    }
+}
 @Composable private fun Detail(label: String,value: String) { Column(Modifier.padding(bottom=16.dp)) { Eyebrow(label); Text(value,modifier=Modifier.padding(top=5.dp),fontSize=14.sp) } }
 
 private val TempHigh = Color(0xFF9FD5F5)
@@ -326,13 +356,13 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
         Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(22.dp)).background(Panel),contentAlignment=Alignment.Center) {
             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                 if(s.refreshing) CircularProgressIndicator(Modifier.size(26.dp),color=Accent,strokeWidth=2.dp)
-                Spacer(Modifier.height(16.dp)); Text(if(s.refreshing) "Loading forecast" else "Forecast unavailable",color=Quiet)
+                Spacer(Modifier.height(16.dp)); Text(if(s.refreshing) uiText("Loading forecast", "Hämtar prognos") else uiText("Forecast unavailable", "Prognos saknas"),color=Quiet)
             }
         }
         return
     }
     val through=s.clock/3600*3600+72*3600
-    val buckets=remember(forecast,first,through,daily,s.nowcast,s.clock) {
+    val buckets=remember(forecast,first,through,daily,s.nowcast,s.clock,AppLanguage.swedish) {
         if(daily) dailyBuckets(forecast.hours,Instant.ofEpochSecond(first).atZone(weatherZone).toLocalDate(),through,s.nowcast,s.clock)
         else hourlyBuckets(forecast.hours,first,through,s.nowcast,s.clock)
     }
@@ -375,14 +405,14 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
                 drawLine(Chance,Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())
                 drawCircle(Chance,2.dp.toPx(),Offset(size.width/2,size.height/2))
             }
-            Text(if(daily) " Max/h, %" else " Chance, %",color=Quiet,fontSize=12.sp)
+            Text(if(daily) uiText(" Max/h, %", " Max/tim, %") else uiText(" Chance, %", " Sannolikhet, %"),color=Quiet,fontSize=12.sp)
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.width(8.dp).height(12.dp).clip(RoundedCornerShape(3.dp)).background(Blue))
             Spacer(Modifier.width(4.dp))
             Text(androidx.compose.ui.res.stringResource(if(snowVisible) R.string.forecast_snow_amount else R.string.forecast_rain_amount),color=Quiet,fontSize=12.sp)
         }
-        if(daily) Text("Midday icons",color=Quiet,fontSize=10.sp)
+        if(daily) Text(uiText("Midday icons", "Symboler för kl. 12"),color=Quiet,fontSize=10.sp)
     }
     ForecastPanel {
         // One scroll surface keeps the timestamp, weather symbol, chance point and amount bar together.
@@ -394,12 +424,12 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
                 Row(Modifier.width(width)) {
                     buckets.forEach { h ->
                         val sunDescription=solar.filter {it.first.time>=h.start && it.first.time<h.end}.joinToString(" ") {(event,_) -> "${event.description} ${timeLabel(event.time)}."}
-                        val description="${dateLabel(h.start)} ${if(daily) "Daily overview. Midday symbol." else timeLabel(h.start)} ${weatherSymbolDescription(h.weatherCode,h.weatherType.precipitation)}. ${h.weatherType.detail}. Temperature ${number(h.temperature,0)}${if(daily) " to ${number(h.temperatureMax,0)}" else ""} degrees Celsius. Precipitation ${number(h.amount)} millimetres. ${if(daily) "Maximum hourly chance" else "Chance"} ${number(h.probability,0)} percent. Amount coverage ${number(h.amountCoverage*100,0)} percent. Wind ${number(h.wind)} metres per second, gust ${number(h.gust)}. $sunDescription"
+                        val description=(if (AppLanguage.swedish) "${dateLabel(h.start)} ${if(daily) "Dygnsöversikt. Symbol för klockan 12." else timeLabel(h.start)} ${weatherSymbolDescription(h.weatherCode,h.weatherType.precipitation)}. ${h.weatherType.detail}. Temperatur ${number(h.temperature,0)}${if(daily) " till ${number(h.temperatureMax,0)}" else ""} grader Celsius. Nederbörd ${number(h.amount)} millimeter. ${if(daily) "Högsta sannolikhet per timme" else "Sannolikhet"} ${number(h.probability,0)} procent. Täckning för mängd ${number(h.amountCoverage*100,0)} procent. Vind ${number(h.wind)} meter per sekund, byvind ${number(h.gust)}. $sunDescription" else "${dateLabel(h.start)} ${if(daily) "Daily overview. Midday symbol." else timeLabel(h.start)} ${weatherSymbolDescription(h.weatherCode,h.weatherType.precipitation)}. ${h.weatherType.detail}. Temperature ${number(h.temperature,0)}${if(daily) " to ${number(h.temperatureMax,0)}" else ""} degrees Celsius. Precipitation ${number(h.amount)} millimetres. ${if(daily) "Maximum hourly chance" else "Chance"} ${number(h.probability,0)} percent. Amount coverage ${number(h.amountCoverage*100,0)} percent. Wind ${number(h.wind)} metres per second, gust ${number(h.gust)}. $sunDescription")
                         Column(Modifier.width(columnWidth).height(94.dp).clip(RoundedCornerShape(topStart=12.dp,topEnd=12.dp)).clickable {selected=if(selected==h.start) null else h.start}.semantics(mergeDescendants=true) {contentDescription=description},horizontalAlignment=Alignment.CenterHorizontally) {
                             val local=Instant.ofEpochSecond(h.start).atZone(weatherZone)
                             val dayLabel=daily || (local.hour==0 && local.toLocalDate()!=stickyDay?.day)
-                            Text(if(dayLabel) local.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT,Locale.ENGLISH) else "",color=Quiet,fontSize=11.sp,lineHeight=14.sp,modifier=Modifier.height(20.dp))
-                            Text(if(daily) java.time.format.DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH).withZone(weatherZone).format(Instant.ofEpochSecond(h.start)) else timeLabel(h.start),color=if(isCurrent(h)) Accent else Paper,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                            Text(if(dayLabel) local.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT,AppLanguage.locale) else "",color=Quiet,fontSize=11.sp,lineHeight=14.sp,modifier=Modifier.height(20.dp))
+                            Text(if(daily) java.time.format.DateTimeFormatter.ofPattern("d MMM",AppLanguage.locale).withZone(weatherZone).format(Instant.ofEpochSecond(h.start)) else timeLabel(h.start),color=if(isCurrent(h)) Accent else Paper,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                             WeatherSymbol(h.weatherCode,h.isDay,Modifier.size(48.dp),h.weatherType.precipitation)
                         }
                     }
@@ -462,7 +492,7 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
             }
         }
             stickyDay?.let {label ->
-                Text(label.day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT,Locale.ENGLISH),
+                Text(label.day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT,AppLanguage.locale),
                     color=Quiet,fontSize=11.sp,lineHeight=14.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
                     modifier=Modifier.align(Alignment.TopStart).offset {IntOffset(label.offsetPixels,0)}
                         .width(columnWidth).height(20.dp))
@@ -472,7 +502,7 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
     Spacer(Modifier.height(12.dp))
     ForecastPanel {
         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Temperature",color=Paper,fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            Text(uiText("Temperature", "Temperatur"),color=Paper,fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
             Text(if(daily) "°C · min / max" else "°C",color=Quiet,fontSize=12.sp)
         }
         Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
@@ -515,8 +545,8 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
     Spacer(Modifier.height(12.dp))
     ForecastPanel {
         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Wind",color=Paper,fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
-            Text(if(daily) "Mean / max gust · m/s" else "Speed / gust · m/s",color=Quiet,fontSize=12.sp)
+            Text(uiText("Wind", "Vind"),color=Paper,fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            Text(if(daily) uiText("Mean / max gust · m/s", "Medel / maxby · m/s") else uiText("Speed / gust · m/s", "Hastighet / byvind · m/s"),color=Quiet,fontSize=12.sp)
         }
         Box(Modifier.fillMaxWidth().padding(top=8.dp).horizontalScroll(scroll)) {
             Row(Modifier.width(width)) {
@@ -530,14 +560,14 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
             }
         }
     }
-    if(daily && buckets.any {it.amountCoverage<1 || !it.probabilityComplete || !it.temperatureComplete || !it.windComplete || !it.gustComplete}) Text("* Partial day",fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=8.dp))
+    if(daily && buckets.any {it.amountCoverage<1 || !it.probabilityComplete || !it.temperatureComplete || !it.windComplete || !it.gustComplete}) Text(uiText("* Partial day", "* Del av dygnet"),fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=8.dp))
     selected?.let {stamp -> buckets.find {it.start==stamp}?.let {h ->
-        Text((if(daily) "${dateLabel(h.start)} · ${number(h.amount)} mm (${number(h.amountCoverage*100,0)}% coverage) · ${number(h.probability,0)}% max/h" else "${timeLabel(h.start)}–${timeLabel(h.end)} · ${number(h.amount)} mm · ${number(h.probability,0)}%") + "\n${h.weatherType.detail}",fontSize=13.sp,color=Accent,modifier=Modifier.padding(vertical=8.dp))
+        Text((if(daily) (if (AppLanguage.swedish) "${dateLabel(h.start)} · ${number(h.amount)} mm (${number(h.amountCoverage*100,0)} % täckning) · ${number(h.probability,0)} % max/tim" else "${dateLabel(h.start)} · ${number(h.amount)} mm (${number(h.amountCoverage*100,0)}% coverage) · ${number(h.probability,0)}% max/h") else "${timeLabel(h.start)}–${timeLabel(h.end)} · ${number(h.amount)} mm · ${number(h.probability,0)}%") + "\n${h.weatherType.detail}",fontSize=13.sp,color=Accent,modifier=Modifier.padding(vertical=8.dp))
     } }
 }
 
 @Composable private fun WindArrow(from: Double?) {
-    Canvas(Modifier.size(22.dp).semantics {contentDescription=from?.let { "Wind from ${number(it,0)} degrees" } ?: "Wind direction unavailable"}) {
+    Canvas(Modifier.size(22.dp).semantics {contentDescription=from?.let { (if (AppLanguage.swedish) "Vind från ${number(it,0)} grader" else "Wind from ${number(it,0)} degrees") } ?: uiText("Wind direction unavailable", "Vindriktning saknas")}) {
         if(from==null) { drawLine(Quiet,Offset(size.width*.3f,size.height/2),Offset(size.width*.7f,size.height/2),2.dp.toPx()); return@Canvas }
         // The arrow points along the wind's travel; the API angle is where it comes FROM.
         rotate(from.toFloat()+180f) {
@@ -560,7 +590,7 @@ private fun DrawScope.columnHighlight(color: Color, x: Float, width: Float, heig
             return IntOffset(x,y)
         }
     }}
-    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel="Show weather meaning") {showMeaning=true}
+    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel=uiText("Show weather meaning", "Visa vädersymbolens betydelse")) {showMeaning=true}
         .semantics {contentDescription=description},contentAlignment=Alignment.Center) {
         Canvas(Modifier.size(30.dp)) { drawWeatherSymbol(code,isDay,phase) }
         if(showMeaning) {
@@ -632,19 +662,19 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
     val met = s.nowcast
     val fresh = met!=null && s.clock-met.updated in 0..900 && met.coverage=="ok"
     Column(Modifier.fillMaxWidth().clickable(onClick=onClick).padding(top=12.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Eyebrow("Next 2 hours · MET Norway"); Text(if(fresh) "mm/h" else s.metSource.status,color=Quiet,fontSize=10.sp) }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Eyebrow(uiText("Next 2 hours · MET Norway", "Nästa 2 timmar · MET Norway")); Text(if(fresh) "mm/h" else s.metSource.statusLabel,color=Quiet,fontSize=10.sp) }
         if(met!=null && met.rates.any { it.rate!=null }) {
             val rates=met.rates; val maxRate=max(1.0,rates.mapNotNull { it.rate }.maxOrNull() ?: 1.0)
-            Canvas(Modifier.fillMaxWidth().height(46.dp).padding(top=8.dp).semantics { contentDescription="MET Norway point nowcast rates, separate from the hourly forecast. ${if(fresh) "Fresh" else "Old or unavailable coverage"}." }) {
+            Canvas(Modifier.fillMaxWidth().height(46.dp).padding(top=8.dp).semantics { contentDescription=(if (AppLanguage.swedish) "Intensitet i MET Norways korttidsprognos för platsen, separat från timprognosen. ${if(fresh) "Aktuell" else "Täckningen är gammal eller saknas"}." else "MET Norway point nowcast rates, separate from the hourly forecast. ${if(fresh) "Fresh" else "Old or unavailable coverage"}.") }) {
                 val cell=size.width/rates.size
                 rates.forEachIndexed { i,r -> r.rate?.let { val h=(it/maxRate*size.height).toFloat().coerceAtLeast(1f); drawRoundRect(Blue.copy(alpha=if(fresh) .65f else .2f),Offset(i*cell,size.height-h),Size((cell-3).coerceAtLeast(1f),h),androidx.compose.ui.geometry.CornerRadius(2f)) } }
             }
-            Row(Modifier.fillMaxWidth().padding(top=4.dp),horizontalArrangement=Arrangement.SpaceBetween) { Text(timeLabel(rates.first().time),fontSize=10.sp,color=Quiet); Text("0–${number(maxRate)} mm/h${if(fresh) "" else " · old data"}",fontSize=10.sp,color=Quiet); Text(timeLabel(rates.last().time),fontSize=10.sp,color=Quiet) }
-        } else Text("Point nowcast ${s.metSource.status.lowercase()}",fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=12.dp))
+            Row(Modifier.fillMaxWidth().padding(top=4.dp),horizontalArrangement=Arrangement.SpaceBetween) { Text(timeLabel(rates.first().time),fontSize=10.sp,color=Quiet); Text((if (AppLanguage.swedish) "0–${number(maxRate)} mm/h${if(fresh) "" else " · gamla data"}" else "0–${number(maxRate)} mm/h${if(fresh) "" else " · old data"}"),fontSize=10.sp,color=Quiet); Text(timeLabel(rates.last().time),fontSize=10.sp,color=Quiet) }
+        } else Text((if (AppLanguage.swedish) "Korttidsprognos för platsen: ${s.metSource.statusLabel.lowercase()}" else "Point nowcast ${s.metSource.statusLabel.lowercase()}"),fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=12.dp))
     }
 }
 
-@Composable private fun RadarPanel(s: ScreenState, details: () -> Unit) {
+@Composable private fun RadarPanel(s: ScreenState, placeLabel: String, details: () -> Unit) {
     var selectedTime by remember { mutableStateOf<Long?>(null) }
     var playing by remember { mutableStateOf(false) }
     val index = if(selectedTime==null) s.radar.lastIndex else s.radar.indexOfFirst { it.time==selectedTime }.coerceAtLeast(0)
@@ -657,9 +687,9 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
     LaunchedEffect(playing,s.radar.size) { while(playing && s.radar.isNotEmpty()) { delay(650); val i=s.radar.indexOfFirst { it.time==selectedTime }.takeIf { it>=0 } ?: s.radar.lastIndex; selectedTime=s.radar[(i+1)%s.radar.size].time } }
     Row(Modifier.fillMaxWidth().padding(vertical=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
         Text("Radar",fontSize=18.sp,fontWeight=FontWeight.Medium)
-        Row(verticalAlignment=Alignment.CenterVertically) { Text(frame?.let { timeLabel(it.time) } ?: "—",fontSize=22.sp,fontWeight=FontWeight.Light,color=Blue); IconAction("info","Radar evidence and sources",details,Quiet) }
+        Row(verticalAlignment=Alignment.CenterVertically) { Text(frame?.let { timeLabel(it.time) } ?: "—",fontSize=22.sp,fontWeight=FontWeight.Light,color=Blue); IconAction("info",uiText("Radar evidence and sources", "Radarunderlag och källor"),details,Quiet) }
     }
-    Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp,Line,RoundedCornerShape(16.dp)).semantics { contentDescription="Georeferenced Swedish radar crop around ${s.point.name}, about 302 kilometres wide. ${frame?.let { "Observation ${timeLabel(it.time)}" } ?: "No observation available"}. Grid north points up. Transparent or grey pixels have unverified coverage." }) {
+    Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp,Line,RoundedCornerShape(16.dp)).semantics { contentDescription=(if (AppLanguage.swedish) "Georefererat utsnitt av svensk radar kring ${placeLabel}, cirka 302 kilometer brett. ${frame?.let { "Observation ${timeLabel(it.time)}" } ?: "Observation saknas"}. Kartnorr är uppåt. Täckningen för genomskinliga eller grå bildpunkter är inte verifierad." else "Georeferenced Swedish radar crop around ${placeLabel}, about 302 kilometres wide. ${frame?.let { "Observation ${timeLabel(it.time)}" } ?: "No observation available"}. Grid north points up. Transparent or grey pixels have unverified coverage.") }) {
         val width=size.width; val unit=width/150
         for(i in 1..5) { val p=width*i/6; drawLine(Line.copy(alpha=.7f),Offset(p,0f),Offset(p,width)); drawLine(Line.copy(alpha=.7f),Offset(0f,p),Offset(width,p)) }
         fun text(t: String,x: Float,y: Float,c: Int=0xFF95A7B1.toInt(),sizeSp: Float=10f) {
@@ -682,23 +712,23 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
                 }
             }
             place(59.3293,18.0686,"Stockholm"); place(60.6749,17.1413,"Gävle"); place(59.6099,16.5448,"Västerås")
-            place(s.point.lat,s.point.lon,s.point.name,true)
-        } else text(if(s.refreshing) "Loading radar…" else "Radar unavailable",20*density,width/2)
+            place(s.point.lat,s.point.lon,placeLabel,true)
+        } else text(if(s.refreshing) uiText("Loading radar…", "Hämtar radar…") else uiText("Radar unavailable", "Radar saknas"),20*density,width/2)
         text("N ↑",12*density,23*density)
         val bar=(50000/Projection.pixelMetres*unit).toFloat()
         drawLine(Paper,Offset(width-15*density-bar,width-22*density),Offset(width-15*density,width-22*density),2*density)
         text("50 km",width-15*density-bar,width-30*density)
     }
-    Row(Modifier.fillMaxWidth().padding(top=12.dp).semantics { contentDescription="Recoloured radar echoes, light green for the weakest through light blue and blue to dark blue for the strongest. Qualitative scale." },verticalAlignment=Alignment.CenterVertically) {
-        Text("Light",fontSize=12.sp,color=Quiet)
+    Row(Modifier.fillMaxWidth().padding(top=12.dp).semantics { contentDescription=uiText("Recoloured radar echoes, light green for the weakest through light blue and blue to dark blue for the strongest. Qualitative scale.", "Omfärgade radarekon från ljusgrönt för svagast via ljusblått och blått till mörkblått för starkast. Kvalitativ skala.") },verticalAlignment=Alignment.CenterVertically) {
+        Text(uiText("Light", "Svagt"),fontSize=12.sp,color=Quiet)
         Box(Modifier.weight(1f).padding(horizontal=12.dp).height(7.dp).clip(RoundedCornerShape(4.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(RadarPalette.stops.map { Color(it) })))
-        Text("Heavy",fontSize=12.sp,color=Quiet)
+        Text(uiText("Heavy", "Kraftigt"),fontSize=12.sp,color=Quiet)
     }
-    Text("Grey / clear areas may have missing coverage",fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=8.dp))
+    Text(uiText("Grey / clear areas may have missing coverage", "Grå eller genomskinliga områden kan sakna täckning"),fontSize=12.sp,color=Quiet,modifier=Modifier.padding(top=8.dp))
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        IconAction(if(playing) "pause" else "play",if(playing) "Pause radar" else "Play radar observations",{playing=!playing},Accent)
+        IconAction(if(playing) "pause" else "play",if(playing) uiText("Pause radar", "Pausa radarn") else uiText("Play radar observations", "Spela upp radarobservationer"),{playing=!playing},Accent)
         Slider(value=index.coerceAtLeast(0).toFloat(),onValueChange={ if(s.radar.isNotEmpty()) { selectedTime=s.radar[it.roundToInt().coerceIn(s.radar.indices)].time; playing=false } },valueRange=0f..max(1,s.radar.lastIndex).toFloat(),modifier=Modifier.weight(1f),enabled=s.radar.size>1)
-        IconAction("now","Latest radar observation",{selectedTime=null;playing=false},Quiet)
+        IconAction("now",uiText("Latest radar observation", "Senaste radarobservation"),{selectedTime=null;playing=false},Quiet)
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(s.radar.firstOrNull()?.let { timeLabel(it.time) } ?: "—",color=Quiet,fontSize=10.sp); Text(s.radar.lastOrNull()?.let { timeLabel(it.time) } ?: "—",color=Quiet,fontSize=10.sp) }
 }
@@ -711,19 +741,26 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
 }
 
 @Composable internal fun LocationMenu(expanded: Boolean, state: LocationState, model: DrizzleViewModel,
-    onDismiss:()->Unit, onCurrent:()->Unit, onRecover:()->Unit) {
+    onDismiss:()->Unit, onCurrent:()->Unit, onRecover:()->Unit, onCancel:()->Unit = onDismiss) {
     var editing by androidx.compose.runtime.saveable.rememberSaveable {mutableStateOf<String?>(null)}
     var name by androidx.compose.runtime.saveable.rememberSaveable(stateSaver=TextFieldValue.Saver) {mutableStateOf(TextFieldValue(""))}
     val keyboard = LocalSoftwareKeyboardController.current
     fun finishName() { keyboard?.hide(); editing=null }
     val book=state.book
-    DropdownMenu(expanded=expanded,onDismissRequest={if(editing!=null) finishName() else onDismiss()},
+    DropdownMenu(expanded=expanded,onDismissRequest={if(editing!=null) finishName() else onCancel()},
         modifier=Modifier.width(350.dp).heightIn(max=520.dp).background(Panel)) {
-        OutlinedTextField(state.query,model::searchPlaces,placeholder={Text("Search places",fontSize=14.sp)},singleLine=true,
+        OutlinedTextField(state.query,model::searchPlaces,placeholder={Text(uiText("Search places", "Sök platser"),fontSize=14.sp)},singleLine=true,
             modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
-            trailingIcon={if(state.query.isNotEmpty()) IconButton(onClick={model.searchPlaces("")},modifier=Modifier.semantics {contentDescription="Clear search"}) {Text("×",fontSize=22.sp,color=Quiet)}})
+            trailingIcon={if(state.query.isNotEmpty()) IconButton(onClick={model.searchPlaces("")},modifier=Modifier.semantics {contentDescription=uiText("Clear search", "Rensa sökning")}) {Text("×",fontSize=22.sp,color=Quiet)}})
+        state.removedPlace?.let { removed ->
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp), verticalAlignment=Alignment.CenterVertically) {
+                Text((if (AppLanguage.swedish) "Tog bort ${removed.place.point.name}" else "${removed.place.point.name} removed"), modifier=Modifier.weight(1f), color=Paper,
+                    maxLines=2, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                TextButton(onClick=model::undoPlaceRemoval) { Text(uiText("Undo", "Ångra")) }
+            }
+        }
         DropdownMenuItem(onClick=onCurrent,
-            text={Text("Current location",color=if(book.selectedId==CURRENT_LOCATION) Accent else Paper,fontSize=15.sp)},
+            text={Text(uiText("Current location", "Aktuell plats"),color=if(book.selectedId==CURRENT_LOCATION) Accent else Paper,fontSize=15.sp)},
             leadingIcon={Glyph("now",Accent)},
             trailingIcon={if(state.locating) CircularProgressIndicator(Modifier.size(18.dp),color=Accent,strokeWidth=2.dp)})
         state.locationError?.let { Box(Modifier.padding(horizontal=16.dp)) {LocationRecovery(it,onRecover)} }
@@ -736,12 +773,12 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
                 val rowKeyboard=LocalSoftwareKeyboardController.current
                 Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
                     OutlinedTextField(name,{name=it.copy(text=it.text.take(60));model.renamePlace(place.id,name.text)},singleLine=true,
-                        label={Text("Place name")},isError=name.text.isBlank(),
+                        label={Text(uiText("Place name", "Platsnamn"))},isError=name.text.isBlank(),
                         modifier=Modifier.fillMaxWidth().focusRequester(focus),
                         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
                         keyboardActions=KeyboardActions(onDone={if(name.text.isNotBlank()) finishName()}),
-                        trailingIcon={TextButton(onClick={finishName()},enabled=name.text.isNotBlank()) {Text("Done")}})
-                    if(book.places.size>1) TextButton(onClick={model.removePlace(place.id);editing=null}) {Text("Delete place",color=Amber)}
+                        trailingIcon={TextButton(onClick={finishName()},enabled=name.text.isNotBlank()) {Text(uiText("Done", "Klar"))}})
+                    if(book.places.size>1) TextButton(onClick={finishName();model.removePlace(place.id)}) {Text(uiText("Delete place", "Ta bort plats"),color=Amber)}
                 }
                 LaunchedEffect(Unit) {focus.requestFocus(); rowKeyboard?.show()}
             } else DropdownMenuItem(onClick={model.selectPlace(place.id);onDismiss()},
@@ -751,8 +788,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
                     if(place.detail.isNotEmpty()) Text(place.detail,color=Quiet,fontSize=10.sp,maxLines=1,
                         overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }},trailingIcon={Row {
-                    IconAction("star","Make ${place.point.name} favourite",{model.favouritePlace(place.id)},if(place.id==book.favouriteId) Amber else Quiet)
-                    IconAction("edit","Edit ${place.point.name}",{
+                    IconAction("star",(if (AppLanguage.swedish) "Gör ${place.point.name} till favorit" else "Make ${place.point.name} favourite"),{model.favouritePlace(place.id)},if(place.id==book.favouriteId) Amber else Quiet)
+                    IconAction("edit",(if (AppLanguage.swedish) "Redigera ${place.point.name}" else "Edit ${place.point.name}"),{
                         editing=place.id;name=TextFieldValue(place.point.name,TextRange(0,place.point.name.length))
                     },Quiet)
                 }}) }
@@ -762,58 +799,91 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherSymbol(code: Int
             when {
                 state.searching -> Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp),color=Accent,strokeWidth=2.dp)
-                    Spacer(Modifier.width(12.dp)); Text("Searching…",color=Quiet,fontSize=13.sp)
+                    Spacer(Modifier.width(12.dp)); Text(uiText("Searching…", "Söker…"),color=Quiet,fontSize=13.sp)
                 }
                 state.searchError!=null -> {
                     Text(state.searchError,color=Amber,fontSize=12.sp,modifier=Modifier.padding(horizontal=16.dp))
-                    TextButton(onClick={model.searchPlaces(state.query)}) {Text("Retry search")}
+                    TextButton(onClick={model.searchPlaces(state.query)}) {Text(uiText("Retry search", "Sök igen"))}
                 }
-                state.results.isEmpty() -> Text("No places found",color=Quiet,fontSize=13.sp,modifier=Modifier.padding(16.dp))
+                state.results.isEmpty() -> Text(uiText("No places found", "Inga platser hittades"),color=Quiet,fontSize=13.sp,modifier=Modifier.padding(16.dp))
                 else -> state.results.forEach {result ->
                     DropdownMenuItem(onClick={model.addPlace(result);onDismiss()},text={Column {
                         Text(result.point.name,color=Paper,fontSize=15.sp)
                         Text(result.detail,color=Quiet,fontSize=11.sp)
-                    }},trailingIcon={Text(if(book.places.any {it.point.key==result.point.key}) "Saved" else "+",color=Accent,fontSize=14.sp)})
+                    }},trailingIcon={Text(if(book.places.any {it.point.key==result.point.key}) uiText("Saved", "Sparad") else "+",color=Accent,fontSize=14.sp)})
                 }
             }
         }
-        Text("Place search · Open-Meteo / GeoNames",color=Quiet,fontSize=10.sp,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
+        Text(uiText("Place search · Open-Meteo / GeoNames", "Platssökning · Open-Meteo / GeoNames"),color=Quiet,fontSize=10.sp,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
     }
 }
 
-@Composable private fun SettingsSheet(onLocations:()->Unit,onSources:()->Unit,onChanges:()->Unit,onNotifications:()->Unit) {
-    SheetTitle("Settings")
-    TextButton(onClick=onLocations,contentPadding=PaddingValues(0.dp)) {Text("Saved locations")}
-    TextButton(onClick=onNotifications,contentPadding=PaddingValues(0.dp)) {Text(androidx.compose.ui.res.stringResource(R.string.daily_forecast))}
-    Text("Stockholm time · °C · mm · m/s\n${androidx.compose.ui.res.stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",fontSize=12.sp,color=Quiet)
-    TextButton(onClick=onSources) { Text("Data sources") }; TextButton(onClick=onChanges) { Text("Forecast changes") }; Spacer(Modifier.height(12.dp)); AttributionLinks()
+@Composable private fun SettingsSheet(book: LocationBook, expanded: Boolean, toggleOptions: () -> Unit,
+    onLocations:()->Unit, open:(String)->Unit) {
+    val context = LocalContext.current
+    val daily = remember(context) { ForecastNotifications.settings(context) }
+    SheetTitle(uiText("Settings", "Inställningar"))
+    SettingsDestination(uiText("Saved locations", "Sparade platser"), book.displayName, onLocations)
+    SettingsDestination(androidx.compose.ui.res.stringResource(R.string.daily_forecast), when {
+        !daily.enabled -> uiText("Off", "Av")
+        !ForecastNotifications.permitted(context) -> uiText("Blocked", "Blockerad")
+        else -> daily.time
+    }) { open("notifications") }
+    HorizontalDivider(Modifier.padding(vertical=8.dp), color=Line)
+    SettingsDestination(uiText("Data sources", "Datakällor")) { open("sources") }
+    SettingsDestination(uiText("Forecast changes", "Prognosändringar")) { open("changes") }
+    Text(uiText("Stockholm time", "Stockholmstid") + " · °C · mm · m/s\n" +
+        androidx.compose.ui.res.stringResource(R.string.app_name) + " " + BuildConfig.VERSION_NAME,
+        modifier=Modifier.padding(top=16.dp),style=MaterialTheme.typography.bodySmall,color=Quiet)
+    Spacer(Modifier.height(8.dp))
+    val expansion = if (expanded) uiText("Expanded", "Utfälld") else uiText("Collapsed", "Hopfälld")
+    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button,onClick=toggleOptions)
+        .semantics { stateDescription=expansion },verticalAlignment=Alignment.CenterVertically) {
+        Text(uiText("App settings", "Appinställningar"),Modifier.weight(1f))
+        Glyph(if (expanded) "up" else "down",Quiet)
+    }
+    if (expanded) {
+        val language = remember { BringIntoViewRequester() }
+        LanguageChoice(Modifier.padding(start=16.dp).bringIntoViewRequester(language))
+        LaunchedEffect(language) { language.bringIntoView() }
+    }
+}
+
+@Composable private fun SettingsDestination(label: String, value: String? = null, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button,onClick=open)
+        .padding(vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f).padding(end=8.dp))
+        if (value!=null) Text(value,Modifier.widthIn(max=112.dp).padding(end=6.dp),color=Quiet,
+            style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Glyph("right",Quiet)
+    }
 }
 @Composable private fun AttributionLinks() {
     val uri=LocalUriHandler.current
-    listOf("Open-Meteo · CC BY 4.0" to "https://open-meteo.com/", "SMHI · cropped & recoloured observations" to "https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning", "MET Norway · CC BY 4.0" to "https://api.met.no/doc/License", "CC BY 4.0 licence" to "https://creativecommons.org/licenses/by/4.0/").forEach { (text,url) -> TextButton(onClick={uri.openUri(url)},contentPadding=PaddingValues(0.dp)) {Text(text,fontSize=12.sp,color=Blue)} }
+    listOf("Open-Meteo · CC BY 4.0" to "https://open-meteo.com/", uiText("SMHI · cropped & recoloured observations", "SMHI · beskurna och omfärgade observationer") to "https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning", "MET Norway · CC BY 4.0" to "https://api.met.no/doc/License", uiText("CC BY 4.0 licence", "Licens CC BY 4.0") to "https://creativecommons.org/licenses/by/4.0/").forEach { (text,url) -> TextButton(onClick={uri.openUri(url)},contentPadding=PaddingValues(0.dp)) {Text(text,fontSize=12.sp,color=Blue)} }
 }
-@Composable private fun SourcesSheet(s: ScreenState,title:Boolean=true) {
-    if(title) SheetTitle("Sources & freshness")
-    Detail("Open-Meteo · hourly forecast","${s.forecastSource.status}\nFetched ${s.forecast?.let { "${dateLabel(it.fetched)} ${timeLabel(it.fetched)} · ${age(it.fetched,s.clock)}" } ?: "—"}${s.forecastSource.error?.let { "\n$it" } ?: ""}")
-    Detail("Precipitation","The chart label is Snow when snowfall is forecast in the visible intervals, otherwise Rain (also the fallback for unknown type). Bars still show total precipitation in mm of water equivalent, including mixed rain and snow; not snow depth. Chance covers all precipitation.")
-    Detail("Rain / snow symbols","Open-Meteo and fresh MET Norway next-hour symbols are compared only within MET's stated period. Rain + snow, either source reporting sleet, or rain/snow together use the mixed icon. Agreement keeps that type; a single usable wet type is retained. A mixed icon can mean source disagreement, not observed sleet. No temperature cutoff is used. Beyond MET symbol coverage, Open-Meteo stands alone. Tap a forecast column for the contributing types and MET valid/update/fetch times.")
-    Detail("Sun & dusk","Sunrise/sunset: Open-Meteo. Moon icon: calculated civil dusk (Sun 6° below the horizon), using the selected coordinates and date with NOAA/Meeus solar equations. This is not moonrise or moon phase. Cloud, terrain and trees can reduce playable light earlier; in summer there may be no civil dusk. Times use Stockholm time.")
-    Detail("MET Norway · point nowcast","${s.metSource.status}\nUpdated ${s.nowcast?.let { "${dateLabel(it.updated)} ${timeLabel(it.updated)} · ${age(it.updated,s.clock)}" } ?: "—"}\nFetched ${s.metSource.fetched?.let {timeLabel(it)} ?: "—"} · coverage ${s.nowcast?.coverage ?: "unknown"}${s.metSource.error?.let { "\n$it" } ?: ""}")
-    Detail("SMHI · radar observations","${s.radarSource.status}\nObserved ${s.radar.lastOrNull()?.let { "${dateLabel(it.time)} ${timeLabel(it.time)} · ${age(it.time,s.clock)}" } ?: "—"}\nFetched ${s.radarSource.fetched?.let {timeLabel(it)} ?: "—"}${s.radarSource.error?.let { "\n$it" } ?: ""}")
-    Detail("Radar display","Smoothed enlargement of ~2 km cells. Recoloured for display; no additional weather detail. Clear/grey coverage remains uncertain.")
-    Text("Freshness uses observation/update time where supplied. A recent download can contain old weather. Local radar movement is an app estimate and is disabled until the PNG coverage encoding is verified.",color=Quiet,fontSize=12.sp)
+@Composable private fun SourcesSheet(s: ScreenState,title:Boolean=true,onBack:(()->Unit)?=null) {
+    if(title) SheetTitle(uiText("Sources & freshness", "Källor och aktualitet"),onBack)
+    Detail(uiText("Open-Meteo · hourly forecast", "Open-Meteo · timprognos"),(if (AppLanguage.swedish) "${s.forecastSource.statusLabel}\nHämtad ${s.forecast?.let { "${dateLabel(it.fetched)} ${timeLabel(it.fetched)} · ${age(it.fetched,s.clock)}" } ?: "—"}${s.forecastSource.error?.let { "\n$it" } ?: ""}" else "${s.forecastSource.statusLabel}\nFetched ${s.forecast?.let { "${dateLabel(it.fetched)} ${timeLabel(it.fetched)} · ${age(it.fetched,s.clock)}" } ?: "—"}${s.forecastSource.error?.let { "\n$it" } ?: ""}"))
+    Detail(uiText("Precipitation", "Nederbörd"),uiText("The chart label is Snow when snowfall is forecast in the visible intervals, otherwise Rain (also the fallback for unknown type). Bars still show total precipitation in mm of water equivalent, including mixed rain and snow; not snow depth. Chance covers all precipitation.", "Diagrammet visar Snö när snöfall väntas under de synliga intervallen och annars Regn, även när typen är okänd. Staplarna visar den totala nederbörden i mm omräknad till vatten, inklusive blandat regn och snö. De visar inget snödjup. Sannolikheten gäller all nederbörd."))
+    Detail(uiText("Rain / snow symbols", "Symboler för regn och snö"),uiText("Open-Meteo and fresh MET Norway next-hour symbols are compared only within MET's stated period. Rain + snow, either source reporting sleet, or rain/snow together use the mixed icon. Agreement keeps that type; a single usable wet type is retained. A mixed icon can mean source disagreement, not observed sleet. No temperature cutoff is used. Beyond MET symbol coverage, Open-Meteo stands alone. Tap a forecast column for the contributing types and MET valid/update/fetch times.", "Symbolerna från Open-Meteo och aktuella entimmesprognoser från MET Norway jämförs bara inom MET:s angivna period. Den blandade symbolen används om källorna anger olika typer, om någon anger snöblandat regn eller om regn och snö förekommer tillsammans. Om källorna är överens eller bara en har användbar information behålls den typen. Blandad symbol kan alltså betyda att källorna är oense och behöver inte betyda att snöblandat regn har observerats. Ingen temperaturgräns används. Utanför MET:s täckning används bara Open-Meteo. Tryck på en prognoskolumn för att se typerna och tiderna för MET:s giltighet, uppdatering och hämtning."))
+    Detail(uiText("Sun & dusk", "Sol och skymning"),uiText("Sunrise/sunset: Open-Meteo. Moon icon: calculated civil dusk (Sun 6° below the horizon), using the selected coordinates and date with NOAA/Meeus solar equations. This is not moonrise or moon phase. Cloud, terrain and trees can reduce playable light earlier; in summer there may be no civil dusk. Times use Stockholm time.", "Soluppgång och solnedgång kommer från Open-Meteo. Månsymbolen visar slutet på den borgerliga skymningen när solen står 6° under horisonten, beräknat för vald plats och dag med NOAA:s och Meeus solekvationer. Den visar varken månuppgång eller månfas. Moln, terräng och träd kan göra det för mörkt att spela tidigare. På sommaren tar den borgerliga skymningen ibland aldrig slut. Alla tider anges i Stockholmstid."))
+    Detail(uiText("MET Norway · point nowcast", "MET Norway · korttidsprognos för platsen"),(if (AppLanguage.swedish) "${s.metSource.statusLabel}\nUppdaterad ${s.nowcast?.let { "${dateLabel(it.updated)} ${timeLabel(it.updated)} · ${age(it.updated,s.clock)}" } ?: "—"}\nHämtad ${s.metSource.fetched?.let {timeLabel(it)} ?: "—"} · täckning ${s.nowcast?.coverage ?: "okänd"}${s.metSource.error?.let { "\n$it" } ?: ""}" else "${s.metSource.statusLabel}\nUpdated ${s.nowcast?.let { "${dateLabel(it.updated)} ${timeLabel(it.updated)} · ${age(it.updated,s.clock)}" } ?: "—"}\nFetched ${s.metSource.fetched?.let {timeLabel(it)} ?: "—"} · coverage ${s.nowcast?.coverage ?: "unknown"}${s.metSource.error?.let { "\n$it" } ?: ""}"))
+    Detail(uiText("SMHI · radar observations", "SMHI · radarobservationer"),(if (AppLanguage.swedish) "${s.radarSource.statusLabel}\nObserverad ${s.radar.lastOrNull()?.let { "${dateLabel(it.time)} ${timeLabel(it.time)} · ${age(it.time,s.clock)}" } ?: "—"}\nHämtad ${s.radarSource.fetched?.let {timeLabel(it)} ?: "—"}${s.radarSource.error?.let { "\n$it" } ?: ""}" else "${s.radarSource.statusLabel}\nObserved ${s.radar.lastOrNull()?.let { "${dateLabel(it.time)} ${timeLabel(it.time)} · ${age(it.time,s.clock)}" } ?: "—"}\nFetched ${s.radarSource.fetched?.let {timeLabel(it)} ?: "—"}${s.radarSource.error?.let { "\n$it" } ?: ""}"))
+    Detail(uiText("Radar display", "Radarvisning"),uiText("Smoothed enlargement of ~2 km cells. Recoloured for display; no additional weather detail. Clear/grey coverage remains uncertain.", "Utjämnad förstoring av rutor på cirka 2 km. Omfärgningen underlättar visning men ger inga ytterligare väderdetaljer. Täckningen i genomskinliga och grå områden är osäker."))
+    Text(uiText("Freshness uses observation/update time where supplied. A recent download can contain old weather. Local radar movement is an app estimate and is disabled until the PNG coverage encoding is verified.", "Aktualiteten utgår från observations- eller uppdateringstiden när den finns. En ny hämtning kan innehålla gamla väderdata. Lokal radarrörelse är appens egen uppskattning och är avstängd tills PNG-bildernas kodning av täckning har verifierats."),color=Quiet,fontSize=12.sp)
     Spacer(Modifier.height(12.dp)); AttributionLinks()
 }
-@Composable private fun ChangesSheet(s: ScreenState) {
-    SheetTitle("Forecast changes")
+@Composable private fun ChangesSheet(s: ScreenState,onBack:()->Unit) {
+    SheetTitle(uiText("Forecast changes", "Prognosändringar"),onBack)
     val previous=s.previous
-    if(previous==null) { Text("Collecting the first forecast",fontSize=17.sp); Text("Comparisons appear after a later fetch changes the same forecast hours. Only forecasts actually collected by this app are retained.",color=Quiet,fontSize=13.sp,modifier=Modifier.padding(top=12.dp)) }
+    if(previous==null) { Text(uiText("Collecting the first forecast", "Hämtar den första prognosen"),fontSize=17.sp); Text(uiText("Comparisons appear after a later fetch changes the same forecast hours. Only forecasts actually collected by this app are retained.", "Jämförelser visas när en senare hämtning ändrar samma prognostimmar. Bara prognoser som appen har hämtat sparas."),color=Quiet,fontSize=13.sp,modifier=Modifier.padding(top=12.dp)) }
     else {
         Text("${dateLabel(previous.fetched)} ${timeLabel(previous.fetched)} → ${s.forecast?.let {timeLabel(it.fetched)} ?: "—"}",color=Quiet,fontSize=12.sp)
         Spacer(Modifier.height(18.dp))
-        Text("Same valid hour · previous → latest",color=Accent,fontSize=12.sp)
+        Text(uiText("Same valid hour · previous → latest", "Samma prognostimme · föregående → senaste"),color=Accent,fontSize=12.sp)
         val diff=changes(previous,s.forecast).filter { it.end>s.clock }.take(72)
-        if(diff.isEmpty()) Text("No changes at shared future hours.",color=Quiet,modifier=Modifier.padding(top=14.dp))
+        if(diff.isEmpty()) Text(uiText("No changes at shared future hours.", "Inga ändringar för gemensamma kommande timmar."),color=Quiet,modifier=Modifier.padding(top=14.dp))
         diff.forEach { c ->
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceBetween) {
                 Text("${dateLabel(c.end-3600)}\n${timeLabel(c.end-3600)}–${timeLabel(c.end)}",fontSize=12.sp)
