@@ -2,7 +2,16 @@
 
 Own scope: `web/**` and `.github/workflows/cloudbreak-web-pages.yml`; native Android edits remain owned by their existing tasks.
 
-Latest executed evidence: [Android parity verification](verification/parity/RESULTS.md). The initial implementation checklist below is historical; the follow-up resolves its fullscreen/file-picker limits.
+## Browser verification · 12 December 2026
+
+Compared the 0.1.18 Android project and latest local Settings and language changes against the public website. Use the existing commands in [README](README.md) to run tests, build and serve.
+
+- The 26 Node checks and static build passed. Covered MET symbol boundaries, missing values, noon sampling, DST coverage and display-language independence have focused tests.
+- A fresh isolated Chromium context served the built files and loaded actual Uppsala forecasts, MET Norway symbol times, SMHI radar observations and Knivsta search results. The check included Hour/Day, Swedish settings, radar playback, scrubbing and Latest, returning from source views, and reopening offline.
+- Separate controlled browser checks covered pull gestures and mouse dragging, tooltip dismissal, forecast disagreement, matching history intervals, both language directions, direct edits, favourite and Undo, browser Back, backup download/import and cancellation, foreground location denial and simulated recovery, fullscreen success and refusal. Checked a compact 320 × 580 viewport with 130% text, 390 × 844 phone layout and 1280 × 850 desktop layout.
+- Physical phone GPS, Safari, installed app behavior and assistive technologies were not exercised. Scheduled notifications and Android background work remain outside the static web version.
+
+Earlier [Android parity verification](verification/parity/RESULTS.md) and checklists below are historical.
 
 ## Initial implementation — historical
 

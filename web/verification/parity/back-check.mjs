@@ -13,6 +13,11 @@ try {
  await page.goBack();await page.locator('#places').waitFor({state:'hidden'});assert.equal(page.url(),base);
  await page.locator('#settings-toggle').click();await page.locator('#settings-places').click();
  assert.equal(await page.locator('#places').isVisible(),true);await page.goBack();await page.locator('#places').waitFor({state:'hidden'});
+ await page.locator('#settings-places').waitFor({state:'visible'});
+ await page.locator('[data-open-sheet=sources]').click();
+ await page.locator('[data-open-sheet=about]').click();await page.goBack();
+ await page.locator('#sheet-back').click();await page.locator('#settings-places').waitFor({state:'visible'});
+ await page.goBack();await page.locator('#settings').waitFor({state:'hidden'});
  await page.locator('#place-toggle').click();await page.locator('#settings-toggle').click();
  assert.equal(await page.locator('#settings').isVisible(),false);await page.locator('#settings-toggle').click();
  await page.waitForFunction(()=>history.state?.kind==='settings');await page.goBack();await page.locator('#settings').waitFor({state:'hidden'});

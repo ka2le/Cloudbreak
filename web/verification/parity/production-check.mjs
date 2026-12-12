@@ -14,11 +14,14 @@ try {
  await shot('hourly');checks.push('/Cloudbreak/ shell and real forecast loaded with Android navigation');
  await page.locator('#day').click();await shot('daily');await page.locator('#hour').click();
  await page.locator('#settings-toggle').click();
- const sheet=await page.locator('#settings').boundingBox();assert(sheet.height<=440);
+ const sheet=await page.locator('#settings').boundingBox();assert(sheet.height<=800);assert.equal(await page.locator('#settings-point').innerText(),'Uppsala');
  assert.equal(await page.locator('#fullscreen').count(),1);
  await shot('settings');
  await page.locator('[data-open-sheet=sources]').click();await shot('sources');
- await page.keyboard.press('Escape');await page.locator('#settings-toggle').click();
+ await page.keyboard.press('Escape');await page.locator('#app-settings').click();
+ await page.locator('#language').selectOption('sv');assert.equal(await page.locator('#settings-title').innerText(),'Inställningar');
+ await page.locator('[data-open-sheet=changes]').click();await page.goBack();
+ await page.locator('#language').selectOption('en');
  await page.locator('#fullscreen').click();await page.waitForFunction(()=>!!document.fullscreenElement);
  assert.equal(await page.locator('#fullscreen-label').textContent(),'Exit fullscreen');
  await shot('fullscreen');
@@ -26,7 +29,7 @@ try {
  await page.waitForFunction(()=>document.querySelector('#fullscreen-label').textContent==='Fullscreen',undefined,{timeout:3000});
  assert.equal(await page.locator('#fullscreen-label').textContent(),'Fullscreen');
  await page.keyboard.press('Escape');await page.locator('#settings').waitFor({state:'hidden'});
- checks.push('Partial Settings sheet and actual fullscreen entry/exit/state passed');
+ checks.push('Settings sheet, language, Back and actual fullscreen entry/exit/state passed');
  await page.locator('#radar-tab').click();
  await page.waitForFunction(()=>Number(document.querySelector('#radar-range').max)>0,undefined,{timeout:45000});
  await shot('radar');

@@ -1,11 +1,12 @@
+import {t as ui} from './language.js';
 export const ZONE='Europe/Stockholm';
 export const HOUR=3600;
 export const nowSeconds=()=>Math.floor(Date.now()/1000);
 export const finite=v=>typeof v==='number'&&Number.isFinite(v);
-export const value=(v,d=1)=>finite(v)?(Math.abs(v)<.5*10**(-d)?0:v).toFixed(d):'—';
+export const value=(v,d=1)=>finite(v)?(Math.abs(v)<.5*10**(-d)?0:v).toFixed(d).replace('.',ui('.',',')):'—';
 export const time=t=>new Intl.DateTimeFormat('en-GB',{timeZone:ZONE,hour:'2-digit',minute:'2-digit'}).format(t*1000);
-export const dateLabel=t=>new Intl.DateTimeFormat('en-GB',{timeZone:ZONE,weekday:'short',day:'numeric',month:'short'}).format(t*1000);
-export const stamp=t=>finite(t)?`${dateLabel(t)} ${time(t)}`:'Unavailable';
+export const dateLabel=t=>new Intl.DateTimeFormat(ui('en-GB','sv-SE'),{timeZone:ZONE,weekday:'short',day:'numeric',month:'short'}).format(t*1000).replaceAll('.','');
+export const stamp=t=>finite(t)?`${dateLabel(t)} ${time(t)}`:ui('Unavailable','Saknas');
 export const dayKey=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(t*1000);
 export function dayStart(key) {
   const [y,m,d]=key.split('-').map(Number);
@@ -38,17 +39,17 @@ export function parseForecast(raw,fetched=nowSeconds()) {
   for(const kind of ['sunrise','sunset']) for(const t of raw.daily?.[kind]||[]) if(Number.isInteger(t)&&t>0) solar.push({t,kind});
   return {hours,solar:solar.sort((a,b)=>a.t-b.t),fetched,url:null};
 }
-export function hourlyBuckets(forecast,first,through) {
+export function hourlyBuckets(forecast,first,through,met=null,now=nowSeconds()) {
   const map=new Map(forecast.hours.map(h=>[h.t,h]));const result=[];
   for(let t=first;t<through;t+=HOUR) {
     const s=map.get(t),p=map.get(t+HOUR);
-    result.push({start:t,end:t+HOUR,temperature:s?.temperature??null,high:null,wind:s?.wind??null,direction:s?.direction??null,code:s?.code??null,isDay:s?.isDay??null,amount:p?.amount??null,probability:p?.probability??null,gust:p?.gust??null,snow:p?.snow??null,rain:p?.rain??null,partial:{}});
+    result.push({start:t,end:t+HOUR,symbol:usableSymbol(met,now>=t&&now<t+HOUR?now:t,now),temperature:s?.temperature??null,high:null,wind:s?.wind??null,direction:s?.direction??null,code:s?.code??null,isDay:s?.isDay??null,amount:p?.amount??null,probability:p?.probability??null,gust:p?.gust??null,snow:p?.snow??null,rain:p?.rain??null,partial:{}});
   }return result;
 }
-export function dailyBuckets(forecast,firstKey,through) {
+export function dailyBuckets(forecast,firstKey,through,met=null,now=nowSeconds()) {
   const result=[];
   for(let key=firstKey,start=dayStart(key);start<through;key=nextDay(key),start=dayStart(key)) {
-    const end=dayStart(nextDay(key));const hours=hourlyBuckets(forecast,start,Math.min(end,through));const expected=(end-start)/HOUR;
+    const end=dayStart(nextDay(key));const hours=hourlyBuckets(forecast,start,Math.min(end,through),met,now);const expected=(end-start)/HOUR;
     const collect=k=>hours.map(h=>h[k]).filter(finite);
     const partial={};for(const k of ['amount','probability','temperature','wind','gust']) partial[k]=collect(k).length!==expected;
     const sum=k=>collect(k).length?collect(k).reduce((a,b)=>a+b,0):null;
@@ -57,7 +58,7 @@ export function dailyBuckets(forecast,firstKey,through) {
     const noon=hours.find(h=>time(h.start)==='12:00');
     const vectors=hours.filter(h=>finite(h.wind)&&finite(h.direction));
     const east=vectors.reduce((v,h)=>v+Math.sin(h.direction*Math.PI/180)*h.wind,0),north=vectors.reduce((v,h)=>v+Math.cos(h.direction*Math.PI/180)*h.wind,0),weight=vectors.reduce((v,h)=>v+h.wind,0);
-    result.push({start,end,amount:sum('amount'),probability:max('probability'),temperature:min('temperature'),high:max('temperature'),wind:collect('wind').length?sum('wind')/collect('wind').length:null,gust:max('gust'),direction:weight>0&&Math.hypot(east,north)/weight>.25?(Math.atan2(east,north)*180/Math.PI+360)%360:null,code:noon?.code??null,isDay:noon?.isDay??null,snow:sum('snow'),rain:sum('rain'),partial});
+    result.push({start,end,symbol:noon?usableSymbol(met,noon.start,now):null,noon:noon??null,coverage:collect('amount').length/expected,hasSnow:hours.some(h=>h.snow>0||snowCodes.includes(h.code)),amount:sum('amount'),probability:max('probability'),temperature:min('temperature'),high:max('temperature'),wind:collect('wind').length?sum('wind')/collect('wind').length:null,gust:max('gust'),direction:weight>0&&Math.hypot(east,north)/weight>.25?(Math.atan2(east,north)*180/Math.PI+360)%360:null,code:noon?.code??null,isDay:noon?.isDay??null,snow:sum('snow'),rain:sum('rain'),partial});
   }return result;
 }
 export function solarElevation(t,p) {
@@ -87,27 +88,66 @@ export function solarEvents(forecast,p) {
   return events.sort((a,b)=>a.t-b.t);
 }
 const rainCodes=[51,53,55,56,57,61,63,65,66,67,80,81,82],snowCodes=[71,73,75,77,85,86];
-export function weatherType(b) {return b.rain>0&&b.snow>0?'mixed':snowCodes.includes(b.code)?'snow':rainCodes.includes(b.code)?'rain':null;}
+// Only compare types. Rates, probabilities and accumulated amounts remain independent.
+export function freshNowcast(met,now) {
+  return met?.coverage==='ok' && [met.updated,met.fetched].every(t=>finite(t)&&now>=t&&now-t<=900);
+}
+function usableSymbol(met,at,now) {
+  if(!freshNowcast(met,now))return null;
+  const sample=met.samples.findLast(s=>s.symbol&&s.t<=at&&at<s.t+HOUR);
+  return sample?{start:sample.t,end:sample.t+HOUR,code:sample.symbol,updated:met.updated,fetched:met.fetched}:null;
+}
+function primaryType(b) {
+  const hour=b.noon===undefined?b:b.noon;
+  if(!hour)return null;
+  if(hour.rain>0&&hour.snow>0)return 'mixed';
+  if(snowCodes.includes(hour.code))return 'snow';
+  if(rainCodes.includes(hour.code))return 'rain';
+  return hour.code==null?(hour.snow>0?'snow':hour.rain>0?'rain':null):null;
+}
+function metType(symbol) {
+  const name=symbol?.code.split('_')[0];
+  const type=/^(?:light|heavy|lights)?(sleet|snow|rain)(?:showers)?(?:andthunder)?$/.exec(name)?.[1];
+  return type==='sleet'?'mixed':type??null;
+}
+export function weatherType(b) {
+  const primary=primaryType(b),secondary=metType(b.symbol);
+  return primary&&secondary&&primary!==secondary?'mixed':primary||secondary;
+}
+const typeLabel=type=>({mixed:ui('Mixed rain and snow','Blandat regn och snö'),snow:ui('Snow','Snö'),rain:ui('Rain','Regn')})[type];
+export function weatherDetail(b) {
+  const primary=primaryType(b),secondary=metType(b.symbol),s=b.symbol;
+  const parts=['Open-Meteo: '+(typeLabel(primary)??ui('weather code ','väderkod ')+(b.code??'—'))];
+  if(s)parts.push('MET Norway: '+s.code+', '+time(s.start)+'–'+time(s.end)+' ('+ui('updated ','uppdaterad ')+time(s.updated)+ui(', fetched ',', hämtad ')+time(s.fetched)+')');
+  else parts.push(ui('MET type unavailable for this time','Typ från MET saknas för den här tiden'));
+  if(primary&&secondary&&primary!==secondary)parts.push(ui('Mixed symbol due to different forecasts or sleet','Blandad symbol på grund av olika prognoser eller snöblandat regn'));
+  else if(weatherType(b)==='mixed')parts.push(ui('Mixed rain and snow forecast','Prognos med både regn och snö'));
+  else if(primary&&primary===secondary)parts.push(ui('Precipitation types agree','Samstämmiga nederbördstyper'));
+  return parts.join(' · ');
+}
 export function describeWeather(b) {
-  if(weatherType(b)==='mixed')return 'Mixed rain and snow';
-  const c=b.code;
-  if(c===null)return 'Weather unavailable';
-  if([56,57,66,67].includes(c))return 'Freezing rain';
-  if(c>=95)return 'Thunderstorm';
-  if(weatherType(b)==='snow')return 'Snow';
-  if(weatherType(b)==='rain')return [51,53,55].includes(c)?'Drizzle':'Rain';
-  if(c===45)return 'Fog';if(c===48)return 'Freezing fog';if(c===0)return b.isDay===0?'Clear night':'Clear sky';
-  if(c===1||c===2)return 'Partly cloudy';if(c===3)return 'Overcast';return 'Weather unavailable';
+  const c=b.code,phase=weatherType(b);
+  if([95,96,97,99].includes(c))return phase?ui('Thunderstorms with ','Åska med ')+typeLabel(phase).toLowerCase():ui('Thunderstorms','Åska');
+  if(phase==='mixed')return typeLabel(phase);
+  if(phase==='snow')return [85,86].includes(c)?ui('Snow showers','Snöbyar'):typeLabel(phase);
+  if(phase==='rain'){
+    if([51,53,55].includes(c))return ui('Drizzle','Duggregn');
+    if([56,57].includes(c))return ui('Freezing drizzle','Underkylt duggregn');
+    if([66,67].includes(c))return ui('Freezing rain','Underkylt regn');
+    if([80,81,82].includes(c))return ui('Rain showers','Regnskurar');
+    return typeLabel(phase);
+  }
+  return ({0:ui('Clear','Klart'),1:ui('Mostly clear','Mestadels klart'),2:ui('Partly cloudy','Halvklart'),3:ui('Overcast','Mulet'),45:ui('Fog','Dimma'),48:ui('Freezing fog','Underkyld dimma')})[c]??ui('Weather unavailable','Väderuppgifter saknas');
 }
 export function parseNowcast(raw,fetched=nowSeconds()) {
   const meta=raw?.properties?.meta;if(!meta||!Array.isArray(raw.properties.timeseries)||meta.units?.precipitation_rate!=='mm/h')throw new Error('Nowcast format or units changed');
   const updated=Date.parse(meta.updated_at)/1000;if(!finite(updated))throw new Error('Invalid nowcast update');
-  return {updated,fetched,coverage:meta.radar_coverage,samples:raw.properties.timeseries.map(s=>({t:Date.parse(s.time)/1000,rate:finite(s.data?.instant?.details?.precipitation_rate)&&s.data.instant.details.precipitation_rate>=0?s.data.instant.details.precipitation_rate:null,symbol:s.data?.next_1_hours?.summary?.symbol_code??null})).filter(s=>finite(s.t))};
+  return {updated,fetched,coverage:meta.radar_coverage,samples:raw.properties.timeseries.map(s=>({t:Date.parse(s.time)/1000,rate:finite(s.data?.instant?.details?.precipitation_rate)&&s.data.instant.details.precipitation_rate>=0?s.data.instant.details.precipitation_rate:null,symbol:typeof s.data?.next_1_hours?.summary?.symbol_code==='string'?s.data.next_1_hours.summary.symbol_code:null})).filter(s=>finite(s.t)).sort((a,b)=>a.t-b.t)};
 }
 export function compareForecasts(old,current,now=nowSeconds()) {
   const map=new Map(old.hours.map(h=>[h.t,h]));const changes=[];
-  for(const h of current.hours) {const before=map.get(h.t);if(h.t-HOUR<now||!before)continue;
-    if(['amount','probability','temperature'].some(k=>finite(h[k])&&finite(before[k])&&Math.abs(h[k]-before[k])>= (k==='probability'?1:.1)))changes.push({t:h.t,before,after:h});
+  for(const h of current.hours) {const before=map.get(h.t);if(h.t<=now||!before)continue;
+    if(['amount','probability','temperature'].some(k=>h[k]!==before[k]))changes.push({t:h.t,before,after:h});
   }return changes;
 }
 export function forecastFreshness(f,now=nowSeconds()) {if(!f)return 'unavailable';if(now-f.fetched>10800||!f.hours.some(h=>h.t>now))return 'stale';return 'fresh';}

@@ -16,86 +16,102 @@
   <header>
     <button id="place-toggle" class="place-toggle" aria-expanded="false" aria-controls="places"><span id="place-name">Uppsala</span><span data-icon="down"></span></button>
     <span id="week" class="quiet week"></span>
-    <div class="scale" role="group" aria-label="Forecast scale">
-      <button id="hour" aria-pressed="true"><span data-icon="clock"></span><small>Hour</small></button>
-      <button id="day" aria-pressed="false"><span data-icon="calendar"></span><small>Day</small></button>
+    <div class="scale" role="group" aria-label="Forecast scale" data-sv-label="Prognosskala">
+      <button id="hour" aria-pressed="true"><span data-icon="clock"></span><small data-sv="Timme">Hour</small></button>
+      <button id="day" aria-pressed="false"><span data-icon="calendar"></span><small data-sv="Dag">Day</small></button>
     </div>
-    <button id="settings-toggle" class="icon-button" aria-label="Settings and data sources"><span data-icon="settings"></span></button>
+    <button id="settings-toggle" class="icon-button" aria-label="Settings and data sources" data-sv-label="Inställningar och datakällor"><span data-icon="settings"></span></button>
   </header>
-  <section id="places" class="places" aria-label="Places" tabindex="-1" hidden>
-    <div class="search-row"><input id="place-search" type="search" placeholder="Search places" aria-label="Search places" maxlength="100" autocomplete="off"><button id="place-search-clear" class="icon-button" aria-label="Clear search" hidden><span data-icon="close"></span></button></div>
-    <button id="current-location" class="location-row"><span data-icon="locate"></span><span>Current location</span><span id="locating" class="quiet"></span></button>
+  <section id="places" class="places" aria-label="Places" data-sv-label="Platser" tabindex="-1" hidden>
+    <div class="search-row"><button id="places-back" class="icon-button" aria-label="Back to settings" data-sv-label="Tillbaka till inställningar" hidden><span data-icon="left"></span></button><input id="place-search" type="search" placeholder="Search places" data-sv-placeholder="Sök platser" aria-label="Search places" data-sv-label="Sök platser" maxlength="100" autocomplete="off"><button id="place-search-clear" class="icon-button" aria-label="Clear search" data-sv-label="Rensa sökning" hidden><span data-icon="close"></span></button></div>
+    <button id="current-location" class="location-row"><span data-icon="locate"></span><span data-sv="Aktuell plats">Current location</span><span id="locating" class="quiet"></span></button>
     <p id="location-error" class="notice" role="status" hidden></p>
     <hr class="place-divider">
     <div id="saved-places"></div>
     <div id="search-results" aria-live="polite"></div>
     <p id="place-undo" hidden></p>
-    <small class="place-attribution">Place search · Open-Meteo / GeoNames</small>
+    <small class="place-attribution" data-sv="Platssökning · Open-Meteo / GeoNames">Place search · Open-Meteo / GeoNames</small>
   </section>
   <p id="location-notice" class="notice location-notice" role="status" hidden></p>
   <p id="storage-notice" class="notice" role="status" hidden></p>
-  <p id="forecast-notice" class="notice" role="status" hidden></p>
+  <div id="forecast-notice" class="notice" role="status" hidden></div>
   <main>
-    <section id="forecast-view" aria-label="Forecast">
+    <section id="forecast-view" aria-label="Forecast" data-sv-label="Prognos">
       <div id="empty-forecast" class="empty" role="status">Loading forecast…</div>
       <div id="charts" hidden>
-        <div class="legend rain-legend"><span><i class="chance-key"></i><span id="chance-unit">Chance, %</span></span><span><i class="amount-key"></i><span id="amount-unit">Rain, mm</span></span><small id="midday-key" hidden>Midday icons</small></div>
-        <section class="panel precipitation" aria-label="Precipitation">
+        <div class="legend rain-legend"><span><i class="chance-key"></i><span id="chance-unit">Chance, %</span></span><span><i class="amount-key"></i><span id="amount-unit">Rain, mm</span></span><small id="midday-key" hidden data-sv="Symboler kl. 12">Midday icons</small></div>
+        <section class="panel precipitation" aria-label="Precipitation" data-sv-label="Nederbörd">
           <div id="day-context" class="day-context"></div>
           <div id="rain-scroll" class="chart-scroll" tabindex="0" aria-label="Hourly precipitation; scroll to browse, or use left and right arrow keys"><div id="rain-chart" class="chart-content"></div></div>
         </section>
-        <section class="panel" aria-label="Temperature">
-          <div class="legend"><strong>Temperature</strong><span id="temperature-key" class="quiet">°C</span></div>
-          <div id="temperature-scroll" class="chart-scroll" tabindex="0" aria-label="Temperature, synchronized with precipitation"><div id="temperature-chart" class="chart-content"></div></div>
+        <section class="panel" aria-label="Temperature" data-sv-label="Temperatur">
+          <div class="legend"><strong data-sv="Temperatur">Temperature</strong><span id="temperature-key" class="quiet">°C</span></div>
+          <div id="temperature-scroll" class="chart-scroll" tabindex="0" aria-label="Temperature, synchronized with precipitation" data-sv-label="Temperatur, synkroniserad med nederbörden"><div id="temperature-chart" class="chart-content"></div></div>
         </section>
-        <section class="panel" aria-label="Wind">
-          <div class="legend"><strong>Wind</strong><span id="wind-key" class="quiet">Speed / gust · m/s</span></div>
-          <div id="wind-scroll" class="chart-scroll" tabindex="0" aria-label="Wind, synchronized with precipitation"><div id="wind-chart" class="chart-content"></div></div>
+        <section class="panel" aria-label="Wind" data-sv-label="Vind">
+          <div class="legend"><strong data-sv="Vind">Wind</strong><span id="wind-key" class="quiet">Speed / gust · m/s</span></div>
+          <div id="wind-scroll" class="chart-scroll" tabindex="0" aria-label="Wind, synchronized with precipitation" data-sv-label="Vind, synkroniserad med nederbörden"><div id="wind-chart" class="chart-content"></div></div>
         </section>
-        <p id="partial-day" class="partial-day quiet" hidden>* Partial day</p>
-        <div id="inspection" class="inspection" hidden></div>
+        <p id="partial-day" class="partial-day quiet" hidden data-sv="* Ofullständigt dygn">* Partial day</p>
+        <div id="inspection" aria-live="polite" class="inspection" hidden></div>
       </div>
     </section>
-    <section id="radar-view" aria-label="Regional radar observations" hidden>
-      <div class="radar-head"><strong>Radar</strong><div><time id="radar-time"></time><button id="radar-info" class="icon-button" aria-label="Radar evidence and sources"><span data-icon="info"></span></button></div></div>
+    <section id="radar-view" aria-label="Regional radar observations" data-sv-label="Regionala radarobservationer" hidden>
+      <div class="radar-head"><strong>Radar</strong><div><time id="radar-time"></time><button id="radar-info" class="icon-button" aria-label="Radar evidence and sources" data-sv-label="Radarunderlag och källor"><span data-icon="info"></span></button></div></div>
       <p id="radar-notice" class="notice" role="status" hidden></p>
-      <div id="radar-map" class="radar-map"><canvas id="radar-canvas" aria-label="Regional Swedish radar map with selected place marker" role="img"></canvas><div id="radar-empty" class="empty">Loading radar observations…</div></div>
-      <div class="radar-caption"><span id="radar-ramp"><span>Light</span><i></i><span>Heavy</span></span></div>
-      <p class="radar-coverage">Grey / clear areas may have missing coverage</p>
-      <div class="radar-controls"><button id="radar-play" class="icon-button" aria-label="Play radar observations"><span data-icon="play"></span></button><input id="radar-range" type="range" min="0" max="0" value="0" aria-label="Radar observation time"><button id="radar-latest" class="icon-button" aria-label="Latest radar observation"><span data-icon="locate"></span></button></div>
+      <div id="radar-map" class="radar-map"><canvas id="radar-canvas" aria-label="Regional Swedish radar map with selected place marker" data-sv-label="Svensk radarkarta med vald plats markerad" role="img"></canvas><div id="radar-empty" class="empty">Loading radar observations…</div></div>
+      <div class="radar-caption"><span id="radar-ramp"><span data-sv="Svag">Light</span><i></i><span data-sv="Kraftig">Heavy</span></span></div>
+      <p class="radar-coverage" data-sv="Grå eller genomskinliga områden kan sakna täckning">Grey / clear areas may have missing coverage</p>
+      <div class="radar-controls"><button id="radar-play" class="icon-button" aria-label="Play radar observations"><span data-icon="play"></span></button><input id="radar-range" type="range" min="0" max="0" value="0" aria-label="Radar observation time" data-sv-label="Tid för radarobservation"><button id="radar-latest" class="icon-button" aria-label="Latest radar observation" data-sv-label="Senaste radarobservationen"><span data-icon="locate"></span></button></div>
       <div class="radar-endpoints"><time id="radar-first">—</time><time id="radar-last">—</time></div>
       <section id="nowcast" class="nowcast" aria-label="MET Norway point nowcast"></section>
     </section>
   </main>
   <footer>
-    <nav class="main-nav" aria-label="Weather views and actions"><button id="refresh" class="icon-button" aria-label="Refresh weather"><span data-icon="refresh"></span></button><div class="view-tabs"><button id="forecast-tab" aria-pressed="true"><span data-icon="chart"></span><span>Forecast</span></button><button id="radar-tab" aria-pressed="false"><span data-icon="radar"></span><span>Radar</span></button></div><button id="return-now" class="icon-button" aria-label="Return to current weather"><span data-icon="locate"></span></button></nav>
+    <nav class="main-nav" aria-label="Weather views and actions" data-sv-label="Vädervyer och åtgärder"><button id="refresh" class="icon-button" aria-label="Refresh weather" data-sv-label="Uppdatera väder"><span data-icon="refresh"></span></button><div class="view-tabs"><button id="forecast-tab" aria-pressed="true"><span data-icon="chart"></span><span data-sv="Prognos">Forecast</span></button><button id="radar-tab" aria-pressed="false"><span data-icon="radar"></span><span>Radar</span></button></div><button id="return-now" class="icon-button" aria-label="Return to current weather" data-sv-label="Tillbaka till aktuellt väder"><span data-icon="locate"></span></button></nav>
   </footer>
 </div>
 <dialog id="settings" aria-labelledby="settings-title">
   <button id="sheet-handle" class="sheet-handle" aria-label="Expand Settings sheet" aria-expanded="false" aria-controls="sheet-scroll"><span></span></button>
   <div id="sheet-scroll" class="sheet-scroll">
-  <div class="dialog-head"><h1 id="settings-title">Settings</h1></div>
-  <section class="settings-home" data-sheet="home"><button id="settings-places" class="text-action">Saved locations</button><div class="fullscreen-row"><button id="fullscreen" class="text-action" aria-keyshortcuts="Shift+F" aria-describedby="fullscreen-help"><span data-icon="fullscreen"></span><span id="fullscreen-label">Fullscreen</span></button><button id="fullscreen-info" class="icon-button" aria-label="Fullscreen touch and keyboard controls"><span data-icon="info"></span></button></div><p id="fullscreen-help" hidden>Tap Fullscreen to fill the screen. Open Settings and tap Exit fullscreen, or press Esc to exit. Keyboard toggle: Shift+F.</p><p id="fullscreen-error" role="status" hidden></p>
-  <p class="quiet settings-units">Stockholm time · °C · mm · m/s<br>Cloudbreak · browser</p>
-  <button class="text-action" data-open-sheet="sources">Data sources</button>
-  <button class="text-action" data-open-sheet="changes">Forecast changes</button>
-  <button class="text-action" data-open-sheet="browser">Browser data</button>
-  <div class="attribution-links"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo · CC BY 4.0</a><a href="https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning" target="_blank" rel="noreferrer">SMHI · cropped &amp; recoloured observations</a><a href="https://api.met.no/doc/License" target="_blank" rel="noreferrer">MET Norway · CC BY 4.0</a><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0 licence</a></div></section>
-  <section class="settings-section" data-sheet="browser" hidden><p class="quiet">Places and weather stay in this browser. Export a backup to move them to another device. No automatic phone sync.</p><div class="actions"><button id="export" class="text-action">Export backup</button><label class="text-action file-label">Import backup<input id="import" type="file" accept="application/json,.json"></label></div><div id="import-preview" role="status"></div><p id="backup-status" role="status" hidden></p></section>
-  <section data-sheet="sources" hidden><div id="source-details">
-    <section class="source-detail"><h2>Open-Meteo · hourly forecast</h2><p id="forecast-source-state"></p><a id="forecast-request" target="_blank" rel="noreferrer" hidden>Forecast request</a></section>
-    <section class="source-detail"><h2>Precipitation</h2><p>The chart label is Snow when snowfall is forecast in the visible intervals, otherwise Rain (also the fallback for unknown type). Bars show total precipitation in mm of water equivalent, including mixed rain and snow; not snow depth. Chance covers all precipitation.</p><p>Precipitation and gusts are normalized from the preceding hour; temperature, symbols and mean wind remain instantaneous. Day chance means maximum hourly chance, never a probability for the whole day. * means partial data.</p></section>
-    <section class="source-detail"><h2>Sun &amp; dusk</h2><p>All times: Europe/Stockholm. Sunrise and sunset: Open-Meteo. The moon marker is calculated civil dusk (Sun 6° below the horizon), using <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" target="_blank" rel="noreferrer">NOAA/Meeus equations</a>; cloud, trees and terrain can reduce usable light. It is not moonrise.</p></section>
-    <section class="source-detail"><h2>MET Norway · point nowcast</h2><p id="met-source-state"></p><p><a href="https://api.met.no/weatherapi/nowcast/2.0/documentation" target="_blank" rel="noreferrer">MET Norway nowcast</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Separate point precipitation rate in mm/h; usable only with fresh provider data and radar coverage. Browser Origin identifies this low-volume site. Requests respect provider expiry.</p></section>
-    <section class="source-detail"><h2>SMHI · radar observations</h2><p id="radar-source-state"></p><a id="radar-request" target="_blank" rel="noreferrer" hidden>Original radar image</a></section>
-    <section class="source-detail"><h2>Radar display</h2><p><a href="https://www.smhi.se/data/utforskaren-oppna-data" target="_blank" rel="noreferrer">SMHI open radar data</a> · <a href="https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning" target="_blank" rel="noreferrer">usage conditions</a>. Public comp PNG, SWEREF 99 TM, approximately 2 km pixels. Echo colours are modified to a green–blue ramp; images are smoothly enlarged. Clear and missing coverage remain ambiguous. No live motion, rain arrival or numeric intensity claim is made.</p></section>
-    <section class="source-detail"><h2>Place</h2><p id="place-source-state"></p></section>
-    <section id="fullscreen-source-details" class="source-detail" hidden><h2>Fullscreen issue</h2><p id="fullscreen-source-state"></p></section>
-  </div><button class="text-action" data-open-sheet="about">About Cloudbreak</button>
-    <p class="source-credit"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+  <div class="dialog-head">
+    <button id="sheet-back" class="icon-button" aria-label="Back to settings" hidden><span data-icon="left"></span></button>
+    <h1 id="settings-title">Settings</h1>
+  </div>
+  <section class="settings-home" data-sheet="home">
+    <button id="settings-places" class="destination"><span data-sv="Sparade platser">Saved locations</span><span id="settings-point"></span><span data-icon="right"></span></button>
+    <div class="fullscreen-row">
+      <button id="fullscreen" aria-keyshortcuts="Shift+F" aria-describedby="fullscreen-help"><span id="fullscreen-label">Fullscreen</span><span data-icon="fullscreen"></span></button>
+      <button id="fullscreen-info" class="icon-button" aria-label="Fullscreen touch and keyboard controls" data-sv-label="Pek- och tangentbordsstyrning för helskärm"><span data-icon="info"></span></button>
+    </div>
+    <p id="fullscreen-help" hidden></p><p id="fullscreen-error" role="status" hidden></p>
+    <hr>
+    <button class="destination" data-open-sheet="sources"><span data-sv="Datakällor">Data sources</span><span data-icon="right"></span></button>
+    <button class="destination" data-open-sheet="changes"><span data-sv="Prognosändringar">Forecast changes</span><span data-icon="right"></span></button>
+    <button class="destination" data-open-sheet="browser"><span data-sv="Webbläsardata">Browser data</span><span data-icon="right"></span></button>
+    <p class="quiet settings-units"><span data-sv="Stockholmstid">Stockholm time</span> · °C · mm · m/s<br><span data-sv="Cloudbreak · webb">Cloudbreak · web</span></p>
+    <button id="app-settings" class="destination" aria-expanded="false" aria-controls="language-row"><span data-sv="Appinställningar">App settings</span><span data-icon="down"></span></button>
+    <label id="language-row" class="destination" hidden>
+      <span data-sv="Appspråk">App language</span>
+      <select id="language"><option lang="en" value="en">English</option><option lang="sv" value="sv">Svenska</option></select>
+    </label>
+  </section>
+  <section class="settings-section" data-sheet="browser" hidden><p class="quiet" data-sv="Platser och väder sparas i den här webbläsaren. Exportera en säkerhetskopia för att flytta platser. Ingen automatisk synkronisering.">Places and weather stay in this browser. Export a backup to move them to another device. No automatic phone sync.</p><div class="actions"><button id="export" class="text-action" data-sv="Exportera säkerhetskopia">Export backup</button><label class="text-action file-label"><span data-sv="Importera säkerhetskopia">Import backup</span><input id="import" type="file" accept="application/json,.json"></label></div><div id="import-preview" role="status"></div><p id="backup-status" role="status" hidden></p></section>
+  <section data-sheet="sources" hidden><p id="rain-evidence" class="quiet" data-sv="Radarn visar observationer från SMHI. Regnets rörelse och ankomsttid beräknas inte eftersom radartäckningen är osäker." hidden>Radar shows SMHI observations. Cloudbreak cannot estimate movement or arrival while radar coverage remains uncertain.</p><div id="source-details">
+    <section class="source-detail"><h2 data-sv="Open-Meteo · timprognos">Open-Meteo · hourly forecast</h2><p id="forecast-source-state"></p><a id="forecast-request" target="_blank" rel="noreferrer" hidden data-sv="Prognosförfrågan">Forecast request</a></section>
+    <section class="source-detail"><h2 data-sv="Nederbörd">Precipitation</h2><p data-sv="Diagrammet visar Snö när snöfall väntas under de synliga intervallen och annars Regn, även när typen är okänd. Staplarna visar den totala nederbörden i mm omräknad till vatten. De visar inget snödjup. Sannolikheten gäller all nederbörd.">The chart label is Snow when snowfall is forecast in the visible intervals, otherwise Rain (also the fallback for unknown type). Bars show total precipitation in mm of water equivalent, including mixed rain and snow; not snow depth. Chance covers all precipitation.</p><p data-sv="Nederbörd och byvind gäller föregående timme. Temperatur, symboler och medelvind är ögonblicksvärden. Dygnet visar den högsta sannolikheten per timme. * betyder att uppgifter saknas för delar av dygnet.">Precipitation and gusts are normalized from the preceding hour; temperature, symbols and mean wind remain instantaneous. Day chance means maximum hourly chance, never a probability for the whole day. * means partial data.</p></section>
+    <section class="source-detail"><h2 data-sv="Symboler för regn och snö">Rain / snow symbols</h2><p data-sv="Den blandade symbolen kan betyda snöblandat regn eller att källorna anger olika typer. Välj en prognostimme för att se underlaget. Vi jämför bara aktuella entimmesprognoser inom MET Norways täckning. Mängd och sannolikhet kommer från Open-Meteo.">A mixed symbol may mean sleet, both rain and snow or different types forecast by the two sources. Select a timestamp for details. Only fresh, covered MET Norway next-hour symbols are compared. Amount and chance come from Open-Meteo.</p></section>
+    <section class="source-detail"><h2 data-sv="Sol och skymning">Sun &amp; dusk</h2><p><span data-sv="Alla tider anges i Stockholmstid. Soluppgång och solnedgång kommer från Open-Meteo. Månsymbolen visar slutet på den borgerliga skymningen när solen står 6° under horisonten, beräknat med ">All times: Europe/Stockholm. Sunrise and sunset: Open-Meteo. The moon marker is calculated civil dusk (Sun 6° below the horizon), using </span><a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" target="_blank" rel="noreferrer"><span data-sv="NOAA:s och Meeus solekvationer">NOAA/Meeus equations</span></a><span data-sv=". Moln, träd och terräng kan minska ljuset tidigare. Symbolen visar inte månuppgången.">; cloud, trees and terrain can reduce usable light. It is not moonrise.</span></p></section>
+    <section class="source-detail"><h2 data-sv="MET Norway · korttidsprognos för platsen">MET Norway · point nowcast</h2><p id="met-source-state"></p><p><a href="https://api.met.no/weatherapi/nowcast/2.0/documentation" target="_blank" rel="noreferrer" data-sv="MET Norways korttidsprognos">MET Norway nowcast</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a><span data-sv=". Separat lokal nederbördsintensitet i mm/h. Visas bara med aktuella data och radartäckning. Webbläsaren identifierar sidan med Origin. Hämtningen följer leverantörens uppdateringsintervall.">. Separate point precipitation rate in mm/h; usable only with fresh provider data and radar coverage. Browser Origin identifies this low-volume site. Requests respect provider expiry.</span></p></section>
+    <section class="source-detail"><h2 data-sv="SMHI · radarobservationer">SMHI · radar observations</h2><p id="radar-source-state"></p><a id="radar-request" target="_blank" rel="noreferrer" hidden data-sv="Ursprunglig radarbild">Original radar image</a></section>
+    <section class="source-detail"><h2 data-sv="Radarvisning">Radar display</h2><p><a href="https://www.smhi.se/data/utforskaren-oppna-data" target="_blank" rel="noreferrer" data-sv="SMHI:s öppna radardata">SMHI open radar data</a> · <a href="https://www.smhi.se/data/om-smhis-data/villkor-for-anvandning" target="_blank" rel="noreferrer" data-sv="användningsvillkor">usage conditions</a><span data-sv=". Beskurna och omfärgade observationer från comp PNG i SWEREF 99 TM. Rutorna på cirka 2 km förstoras med utjämning. Genomskinliga områden kan sakna täckning. Ingen uppskattning av rörelse, ankomsttid eller numerisk intensitet.">. Public comp PNG, SWEREF 99 TM, approximately 2 km pixels. Echo colours are modified to a green–blue ramp; images are smoothly enlarged. Clear and missing coverage remain ambiguous. No live motion, rain arrival or numeric intensity claim is made.</span></p></section>
+    <section class="source-detail"><h2 data-sv="Plats">Place</h2><p id="place-source-state"></p></section>
+    <section id="fullscreen-source-details" class="source-detail" hidden><h2 data-sv="Problem med helskärmsläge">Fullscreen issue</h2><p id="fullscreen-source-state"></p></section>
+  </div><button class="text-action" data-open-sheet="about" data-sv="Om Cloudbreak">About Cloudbreak</button>
+    <p class="source-credit"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer" data-sv="Väderdata från Open-Meteo">Weather data by Open-Meteo</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
   </section>
   <section id="history-details" data-sheet="changes" hidden><div id="history"></div></section>
-  <section data-sheet="about" hidden><p>A static, personal weather website. No account, ads, analytics or app backend. Your browser contacts the providers directly; those requests include your IP address and chosen coordinates. Current location is requested only when chosen and is never tracked in the background.</p><p>Scheduled daily notifications and Android background jobs are omitted on the web. Regional motion estimates remain disabled while radar coverage encoding is unverified.</p><p><a href="https://github.com/ka2le/Cloudbreak">Source · MIT</a> · <a href="mailto:cloudbreak.contact@gmail.com">Contact</a></p></section>
+  <section data-sheet="about" hidden><p data-sv="En personlig vädersida utan konton, annonser eller spårning. Webbläsaren kontaktar leverantörerna direkt och skickar din IP-adress och valda koordinater. Aktuell plats hämtas bara på begäran och spåras aldrig i bakgrunden.">A static, personal weather website. No account, ads, analytics or app backend. Your browser contacts the providers directly; those requests include your IP address and chosen coordinates. Current location is requested only when chosen and is never tracked in the background.</p><p data-sv="Schemalagda aviseringar och Androids bakgrundsjobb är inte tillgängliga på webben. Uppskattning av regnets rörelse är avstängd tills radartäckningens kodning har verifierats.">Scheduled daily notifications and Android background jobs are omitted on the web. Regional motion estimates remain disabled while radar coverage encoding is unverified.</p><p><a href="https://github.com/ka2le/Cloudbreak" data-sv="Källkod · MIT">Source · MIT</a> · <a href="mailto:cloudbreak.contact@gmail.com" data-sv="Kontakt">Contact</a></p></section>
   </div>
 </dialog>
 <div id="tooltip" class="tooltip" role="status" hidden></div>

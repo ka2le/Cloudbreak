@@ -1,11 +1,12 @@
 import { validPoint,pointKey,nowSeconds } from './weather.js';
+import {t} from './language.js';
 const PREFIX='cloudbreak.web.v1.';
 export const DEFAULT_PLACE={id:'uppsala',name:'Uppsala',lat:59.8586,lon:17.6389};
 let warningHandler=()=>{};
 export function onStorageWarning(fn) {warningHandler=fn;}
 const memory=new Map();
 function read(key,fallback) {try {return JSON.parse(localStorage.getItem(PREFIX+key))??fallback;}catch{return memory.get(key)??fallback;}}
-function write(key,data) {memory.set(key,data);try{localStorage.setItem(PREFIX+key,JSON.stringify(data));return true;}catch{warningHandler('Browser storage is unavailable or full. Export your places before closing this page.');return false;}}
+function write(key,data) {memory.set(key,data);try{localStorage.setItem(PREFIX+key,JSON.stringify(data));return true;}catch{warningHandler(t('Browser storage is unavailable or full. Export your places before closing this page.','Lagringsutrymmet är fullt eller saknas. Exportera dina platser innan du stänger sidan.'));return false;}}
 export function validateBook(input) {
   if(!input||!Array.isArray(input.places)||input.places.length>100)throw new Error('Invalid places backup');
   const places=input.places.map(p=>{if(!validPoint(p)||typeof p.id!=='string'||p.id.length>120||p.id==='current')throw new Error('Invalid saved place');return {id:p.id,name:p.name.trim(),lat:p.lat,lon:p.lon,...(typeof p.detail==='string'&&p.detail?{detail:p.detail.slice(0,200)}:{})};});
@@ -16,6 +17,8 @@ export function validateBook(input) {
   return {places,selected,favourite:places.some(p=>p.id===input.favourite)?input.favourite:null,current,query:typeof input.query==='string'?input.query.slice(0,100):'',drafts:Object.fromEntries(Object.entries(input.drafts||{}).filter(([id,v])=>places.some(p=>p.id===id)&&typeof v==='string'&&v.length<=100))};
 }
 export function loadBook() {try{return validateBook(read('places',null));}catch{return {places:[{...DEFAULT_PLACE}],selected:'uppsala',favourite:'uppsala',current:null,query:'',drafts:{}};}}
+export const loadLanguage=()=>read('language','en');
+export const saveLanguage=code=>write('language',code);
 export const saveBook=b=>write('places',b);
 export function selectedPoint(b) {return b.selected==='current'?b.current:b.places.find(p=>p.id===b.selected)||b.places[0];}
 export function exportBook(b) {return {app:'Cloudbreak',version:1,exportedAt:new Date().toISOString(),book:b};}

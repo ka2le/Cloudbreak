@@ -17,7 +17,7 @@ dialog{color:var(--paper);background:#161f24;border:1px solid #405461;border-rad
 .panel{border-radius:22px;margin-bottom:12px;padding:12px 8px;position:relative}.legend{padding:0 8px;font-size:12px;color:var(--quiet);min-height:18px}.legend strong{font-size:14px;font-weight:500;color:var(--paper)}.rain-legend{justify-content:flex-start;gap:16px;padding:10px 4px;min-height:34px}.rain-legend small{font-size:10px}.day-context{position:absolute;top:12px;left:8px;z-index:2;width:60px;height:20px;text-align:center;padding:0;color:var(--quiet);font-size:11px;pointer-events:none;background:var(--panel)}.hours-row{height:94px}.hour-cell{height:94px;gap:0;justify-content:flex-start;padding:0}.column-day{height:20px;line-height:20px;color:var(--quiet);font-size:11px}.hour-cell .time{font-size:14px;font-weight:600;line-height:20px}.hour-cell .weather-icon{height:48px;width:30px;padding:8px 0}.chart-svg text{font:500 12px Roboto,Arial,sans-serif}.chart-svg text.quiet-text{font-size:12px}.chart-svg .temp-line{stroke:#9fd5f5}.chart-svg .low-line{stroke:#849fb3}.chart-svg .now-highlight{fill:#5cb7f212}.hour-cell.now{background:#5cb7f212}.chart-svg .selection-highlight{fill:#5cb7f214;stroke:none}.solar-marker{font-size:10px;padding:0;min-height:38px;min-width:38px;background:transparent;color:var(--amber)}.solar-marker.sunset{color:#e7a57c}.solar-marker.dusk{color:var(--chance)}.solar-marker svg{height:18px;width:18px}#wind-scroll{padding-top:8px}.inspection{font-size:13px;border:0;color:var(--accent);padding:0 0 8px;margin:0}.inspection p{line-height:1.6}.inspection strong{color:var(--accent)}
 footer{background:var(--ink);padding:6px 16px max(6px,env(safe-area-inset-bottom))}.main-nav{max-width:968px;gap:0;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}.main-nav>.icon-button{flex:none;min-width:48px;width:48px;color:var(--quiet)}.view-tabs{display:flex;flex:1;background:var(--panel);padding:3px;border-radius:14px}.main-nav .view-tabs button{flex:1;display:flex;flex-direction:row;gap:7px;min-width:0;height:46px;min-height:46px;border-radius:11px;font-size:14px;color:var(--quiet)}.main-nav .view-tabs button[aria-pressed=true]{background:var(--line);color:var(--paper)}.main-nav .view-tabs button[aria-pressed=true] svg{color:var(--accent)}
 .places{top:58px;width:min(350px,calc(100% - 32px));max-height:min(520px,calc(100dvh - 74px));border:0;border-radius:4px;background:var(--panel);padding:8px 0}.search-row{padding:6px 12px}.search-row input{border-radius:4px}.location-row{border-bottom:1px solid var(--line);border-radius:0}.location-row>svg{color:var(--accent)}.saved-row{padding:0 8px}.saved-row .select-place{padding-left:8px;font-size:15px}.selected-dot{display:none}.saved-row .place-actions button{min-width:48px;color:var(--quiet)}.saved-row .place-actions button[aria-pressed=true]{color:var(--amber);background:transparent}
-dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:min(640px,100%);max-height:90dvh;border:0;border-radius:28px 28px 0 0;padding:0 24px 30px;background:var(--panel)}dialog:before{content:'';display:block;width:32px;height:4px;background:var(--quiet);border-radius:4px;margin:22px auto 10px}.dialog-head{padding:0 0 12px}.dialog-head h1{font-size:24px;font-weight:500}.settings-home>.text-action{display:flex;width:100%;padding-left:0}.settings-home .fullscreen-row>.text-action{padding-left:0}.settings-units{font-size:12px;margin:8px 0}.attribution-links{display:flex;flex-direction:column;gap:22px;padding-top:20px;font-size:12px}.attribution-links a{text-decoration:none}.settings-section{border:0;padding:0}.settings-section p,[data-sheet] p,#source-details,#history{font-size:13px;line-height:1.6}.tooltip{background:var(--chance);color:var(--ink);border:0;font-size:12px;border-radius:6px;padding:4px 8px}
+dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:min(640px,100%);max-height:90dvh;border:0;border-radius:28px 28px 0 0;padding:0 24px 30px;background:var(--panel)}dialog:before{content:'';display:block;width:32px;height:4px;background:var(--quiet);border-radius:4px;margin:22px auto 10px}.dialog-head{padding:0 0 12px}.dialog-head h1{font-size:24px;font-weight:500}.settings-units{font-size:12px;margin:8px 0}.settings-section{border:0;padding:0}.settings-section p,[data-sheet] p,#source-details,#history{font-size:13px;line-height:1.6}.tooltip{background:var(--chance);color:var(--ink);border:0;font-size:12px;border-radius:6px;padding:4px 8px}
 .radar-head{padding:16px 0;color:var(--paper)}.radar-head strong{font-size:18px;font-weight:500}.radar-head>div{display:flex;align-items:center}.radar-head time{font-size:22px;font-weight:300;color:var(--blue)}.radar-map{height:auto;min-height:0;aspect-ratio:1;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.radar-caption{padding:12px 0 0}#radar-ramp{width:100%;font-size:12px;gap:12px}#radar-ramp i{flex:1;height:7px}.radar-coverage{font-size:12px;color:var(--quiet);margin:8px 0 0}.radar-endpoints{display:flex;justify-content:space-between;font-size:10px;color:var(--quiet)}.radar-controls{max-width:none;gap:0}#radar-play{color:var(--accent)}.nowcast{border:0;padding:12px 0;margin:0}.nowcast-head{display:flex;justify-content:space-between;align-items:center}.nowcast-head h2{color:var(--paper);font-size:14px}.nowcast-head small{color:var(--quiet);font-size:10px}.nowcast .rate-strip{height:46px;align-items:flex-end;gap:3px}.rate-bar{flex:1;min-width:1px;background:#4da3e3a6;border-radius:2px}.rate-axis{display:flex;justify-content:space-between;margin-top:4px;color:var(--quiet);font-size:10px}
 @media(min-width:900px){#app{padding-left:24px;padding-right:24px}header{min-height:58px}.panel{margin-bottom:12px}.places{top:58px}.radar-map{height:auto;max-height:none}#radar-view{max-width:580px}footer{padding-left:24px;padding-right:24px}}
 @media(max-width:520px){header .place-toggle{font-size:22px}.week{font-size:12px;margin-right:2px}.scale button{min-width:48px}.scale button svg{width:19px;height:19px}.legend{font-size:12px}.panel{border-radius:22px}.places{top:58px;width:min(350px,calc(100% - 32px))}.chart-svg text{font-size:12px}.main-nav .view-tabs button{min-width:0}.radar-map{height:auto;min-height:0}dialog{padding-left:24px;padding-right:24px}}
@@ -28,7 +28,7 @@ dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:min(640px,100%);max-hei
 .precip-backgrounds{position:absolute;inset:0;pointer-events:none}.hours-row{position:relative}.precipitation .hour-cell.now,.precipitation .hour-cell.selected{background:transparent}
 .chart-svg text.temp-value{font-size:13px}.chart-svg text.wind-speed{font-size:15px}.location-row>[data-icon]{color:var(--accent)}#refresh[aria-busy=true]{color:var(--accent)}#refresh[aria-busy=true] svg{animation:none}
 #app{padding-bottom:calc(58px + max(6px,env(safe-area-inset-bottom)))}
-.search-row{position:relative;gap:0}.search-row input{min-height:56px;padding-right:48px;font-size:14px;background:transparent}.search-row input::-webkit-search-cancel-button{-webkit-appearance:none}.search-row>.icon-button{position:absolute;right:16px;top:10px;width:48px;height:48px;color:var(--quiet)}.place-attribution{display:block;color:var(--quiet);font-size:10px;padding:8px 16px}.solar-marker>span{line-height:20px}.solar-guide{stroke:var(--amber);stroke-opacity:.18;stroke-dasharray:2 4;pointer-events:none}.solar-guide.sunset{stroke:#e7a57c}.solar-guide.dusk{stroke:var(--chance)}.inspection{padding:8px 0}.inspection p{margin:0;line-height:1.55}
+.search-row{position:relative;gap:0}.search-row input{min-height:56px;padding-right:48px;font-size:14px;background:transparent}.search-row input::-webkit-search-cancel-button{-webkit-appearance:none}.search-row>#place-search-clear{position:absolute;right:16px;top:10px;width:48px;height:48px;color:var(--quiet)}.place-attribution{display:block;color:var(--quiet);font-size:10px;padding:8px 16px}.solar-marker>span{line-height:20px}.solar-guide{stroke:var(--amber);stroke-opacity:.18;stroke-dasharray:2 4;pointer-events:none}.solar-guide.sunset{stroke:#e7a57c}.solar-guide.dusk{stroke:var(--chance)}.inspection{padding:8px 0}.inspection p{margin:0;line-height:1.55}
 .partial-day{font-size:12px;margin:8px 0}
 /* Measured against the 0.1.17 Android captures (440 dpi, font scale 1). */
 button svg{width:22px;height:22px}header .place-toggle,.radar-head strong{color:#e6e1e5}
@@ -41,9 +41,55 @@ button svg{width:22px;height:22px}header .place-toggle,.radar-head strong{color:
 #settings{max-width:100vw}.sheet-scroll .text-action{font-size:14px}
 #settings::backdrop{background:rgba(0,0,0,.32)}
 /* Dropdown and source details measured against native 07/08/05 captures. */
-.places{top:52px}.search-row input{height:56px;padding:14px 48px 14px 16px;font-size:16px;line-height:24px;border-color:var(--line)}.search-row input::placeholder{font-size:14px;color:var(--quiet);opacity:1}.search-row input:focus{border:2px solid var(--accent);padding-left:15px;outline:0}.search-row>.icon-button{right:12px}
+.places{top:52px}.search-row input{height:56px;padding:14px 48px 14px 16px;font-size:16px;line-height:24px;border-color:var(--line)}.search-row input::placeholder{font-size:14px;color:var(--quiet);opacity:1}.search-row input:focus{border:2px solid var(--accent);padding-left:15px;outline:0}.search-row>#place-search-clear{right:12px}
 .location-row{border:0;padding:0 12px;font-size:15px;line-height:20px}.location-row>[data-icon]{display:inline-flex;align-items:center;justify-content:center;width:24px;min-width:24px;height:24px}.place-divider{border:0;border-top:1px solid var(--line);margin:4px 0}.saved-row{min-height:48px;gap:0;padding:0 12px}.saved-row .select-place{padding:0;font-size:15px;line-height:20px}.select-place>span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.select-place small{font-size:10px;line-height:20px;margin-top:0;overflow:hidden;text-overflow:ellipsis}.saved-row .place-actions button{height:48px}.saved-row .place-actions svg{height:22px;width:22px}.place-attribution{line-height:24px}
 .search-result{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;padding:4px 12px;min-height:48px;border-radius:0;font-size:15px;line-height:20px}.search-result-label{flex:1;min-width:0}.search-result-label>span,.search-result-label>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.search-result small{font-size:11px;line-height:20px}.search-result-action{flex:none;color:var(--accent);font-size:14px}#search-results{margin-top:4px;padding-top:4px}
 .saved-row.editing{padding:8px 12px 0}.place-name-field{height:56px}.place-name-field input{height:54px;padding:14px 16px;font-size:16px;line-height:24px}.place-name-field>span{line-height:16px}.place-name-field:focus-within>span{color:var(--accent)}
 .settings-units{line-height:24px}.source-detail{padding-bottom:16px}.source-detail h2{margin:0;color:var(--quiet);font-size:10px;font-weight:500;line-height:24px;letter-spacing:1.6px;text-transform:uppercase}#source-details .source-detail p{margin:5px 0 0;font-size:14px;line-height:24px;white-space:pre-line;overflow-wrap:anywhere}#source-details .source-detail p+p{margin-top:8px}.source-detail>a{display:inline-block;font-size:14px;line-height:24px;margin-top:5px;overflow-wrap:anywhere}.source-credit{font-size:12px}
 #pull-refresh{position:absolute;left:calc(50% - 12px);color:var(--accent);pointer-events:none;z-index:0}#pull-refresh svg{width:24px;height:24px}main{position:relative;transition:transform .18s ease-out}main[data-pulling=true]{transition:none}html{overscroll-behavior-y:contain}
+/* Settings destinations and inline preferences follow the Android 0.1.18 sheet. */
+#settings[data-sheet=home] .sheet-scroll{padding-inline:20px}
+.sheet-scroll{padding-bottom:max(30px,env(safe-area-inset-bottom))}
+#settings .dialog-head{position:sticky;top:0;justify-content:flex-start;gap:8px;min-height:52px;padding-bottom:12px}
+.dialog-head h1{font-size:1.5rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+#sheet-back{margin-left:-12px;color:var(--accent)}
+.settings-home hr{margin:8px 0;border:0;border-top:1px solid var(--line)}
+.destination,#fullscreen{display:flex;align-items:center;text-align:left;gap:8px;width:100%;min-height:52px;padding:8px 0;font:inherit;line-height:1.35}
+.destination>span:first-child,#fullscreen-label{flex:1;overflow-wrap:anywhere}
+.destination [data-icon],#fullscreen [data-icon]{display:inline-flex;color:var(--quiet)}
+#settings-point{max-width:min(36%,112px);font-size:.875rem;overflow-wrap:anywhere;color:var(--quiet);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#fullscreen[aria-pressed=true]{background:none;color:var(--accent)}
+.fullscreen-row{margin-right:-12px}
+#fullscreen-info{margin-left:4px}
+#fullscreen-error{color:var(--amber)}
+#settings .settings-units{margin:16px 0 8px;font-size:.75rem;line-height:1.35}
+#app-settings[aria-expanded=true] [data-icon]{transform:rotate(180deg)}
+#language-row{padding:0 0 0 16px}
+#language{font:inherit;font-size:.875rem;min-height:48px;color:var(--accent);background:var(--panel);border:none;cursor:pointer}
+#language:focus-visible{outline:2px solid var(--accent)}
+#settings .sheet-scroll .text-action,#source-details .source-detail p,.source-detail>a{font-size:.875rem;line-height:1.6}
+#settings [data-sheet] p:not(.settings-units,.source-credit){font-size:.875rem;overflow-wrap:anywhere}
+#source-details h2{font-size:.6875rem;line-height:1.55;overflow-wrap:anywhere}
+#history .history-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;white-space:pre-line;font-size:.8125rem;padding:12px 0}
+.history-row>div{text-align:right;margin-left:auto}
+.history-key{color:var(--accent)}
+#settings .sheet-handle{cursor:grab}
+#places-back{color:var(--accent);margin-left:-8px;margin-right:4px}
+.hour-cell .weather-icon{width:48px;padding:8px 9px}
+.chart-scroll{user-select:none;cursor:grab}
+.chart-scroll.panning{cursor:grabbing}
+.hour-cell:focus-visible{outline-offset:-2px}
+#forecast-notice .text-action{padding:0 8px}
+body:has(#settings[open]){overflow:hidden}
+@media (hover:none) and (pointer:coarse){
+ /* Pull replaces the Android refresh icon. Reveal the button for keyboard users. */
+ #refresh:not(:focus-visible){position:absolute;width:1px;height:1px;min-width:0;min-height:0;padding:0;clip-path:inset(50%);overflow:hidden}
+}
+@media(min-width:800px){
+ #radar-view{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(270px,1fr);column-gap:24px;align-content:start;max-width:100%}
+ #radar-view>*{grid-column:2}
+ #radar-map{grid-column:1;grid-row:1/10}
+ #radar-view .radar-head{padding-top:0}
+ #radar-view .radar-controls{width:100%}
+}
+@media(prefers-reduced-motion:reduce){main{transition:none}}

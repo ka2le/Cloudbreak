@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOUR,dayStart,nextDay,time,hourlyBuckets,dailyBuckets,civilDusk,solarElevation,project,radarPixel,parseForecast,parseNowcast,parseRadar,forecastFreshness,compareForecasts,value} from '../weather.js';
+import {setLanguage} from '../language.js';
+import {describeWeather,weatherType,weatherDetail,freshNowcast,forecastURL,pointKey,stamp,HOUR,dayStart,nextDay,time,hourlyBuckets,dailyBuckets,civilDusk,solarElevation,project,radarPixel,parseForecast,parseNowcast,parseRadar,forecastFreshness,compareForecasts,value} from '../weather.js';
 const hour=(t,extra={})=>({t,amount:1,probability:70,temperature:10,wind:4,gust:8,direction:350,code:3,isDay:1,rain:1,snow:0,...extra});
 function dayForecast(key,extra={}){const start=dayStart(key),end=dayStart(nextDay(key));return {hours:Array.from({length:(end-start)/HOUR+1},(_,i)=>hour(start+i*HOUR,extra)),solar:[],fetched:start};}
 test('preceding-hour precipitation and gusts align without shifting temperature or symbols',()=>{
@@ -32,3 +33,45 @@ test('existing captured provider fixtures parse without invented weather fields 
 test('nowcast rates retain missing coverage metadata separately from forecast quantities',()=>{const raw={properties:{meta:{updated_at:'2026-12-04T08:00:00Z',radar_coverage:'no',units:{precipitation_rate:'mm/h'}},timeseries:[{time:'2026-12-04T08:00:00Z',data:{instant:{details:{}}}}]}};const n=parseNowcast(raw);assert.equal(n.coverage,'no');assert.equal(n.samples[0].rate,null);});
 test('radar discovery accepts dated PNGs and excludes mutable latest and unrelated hosts',()=>{const base='https://opendata-download-radar.smhi.se/api/version/latest/area/sweden/product/comp';const r=parseRadar({timeZone:'UTC',files:[{valid:'2026-12-04 08:00',formats:[{key:'png',link:base+'/2026/12/04/radar.png'}]},{valid:'2026-12-04 08:05',formats:[{key:'png',link:base+'/latest.png'}]}]});assert.equal(r.length,1);assert.equal(r[0].t,Date.parse('2026-12-04T08:00:00Z')/1000);});
 test('fresh fetch does not freshen an expired horizon; comparisons only use actual shared future times',()=>{assert.equal(forecastFreshness({fetched:20000,hours:[{t:100}]},20000),'stale');const old={hours:[hour(3600),hour(7200)]},latest={hours:[hour(3600,{amount:5}),hour(7200,{amount:3})]};const changes=compareForecasts(old,latest,3600);assert.equal(changes.length,1);assert.equal(changes[0].t,7200);assert.equal(value(-.1,0),'0');});
+const met={updated:500,fetched:600,coverage:'ok',samples:[{t:450,symbol:'snowshowers_day',rate:9}]};
+test('compare types only in the covered next hour, keep Open-Meteo quantities and metadata',()=>{
+ const f={hours:[hour(0,{code:61}),hour(HOUR,{code:61}),hour(2*HOUR,{code:61}),hour(3*HOUR,{code:61})]};
+ const [current,next,later]=hourlyBuckets(f,0,3*HOUR,met,650);
+ assert.equal(weatherType(current),'mixed');assert.equal(weatherType(next),'mixed');assert.equal(weatherType(later),'rain');
+ assert.equal(current.amount,1);assert.equal(current.probability,70);
+ assert.match(weatherDetail(current),/snowshowers_day.*updated.*fetched.*different forecasts/);
+ assert.equal(freshNowcast(met,1400),true);
+ for(const bad of [{coverage:'no'},{updated:-251},{updated:651},{fetched:-251},{fetched:651}]){
+  const [b]=hourlyBuckets(f,0,HOUR,{...met,...bad},650);
+  assert.equal(weatherType(b),'rain');assert.equal(b.symbol,null);
+ }
+});
+test('use the latest valid MET symbol or no type at the exact end, preserve thunder and freezing fog',()=>{
+ const f={hours:[hour(0,{code:95}),hour(HOUR,{code:48})]};
+ const newer={...met,samples:[...met.samples,{t:600,symbol:'heavysleetshowersandthunder_night'}]};
+ assert.equal(describeWeather(hourlyBuckets(f,0,HOUR,newer,650)[0]),'Thunderstorms with mixed rain and snow');
+ const [end]=hourlyBuckets(f,HOUR,2*HOUR,{...met,samples:[{t:0,symbol:'rain'}]},650);
+ assert.equal(describeWeather(end),'Freezing fog');assert.equal(end.symbol,null);
+});
+test('daily symbols and amount coverage come from their own windows, rain then snow does not imply mixed at noon',()=>{
+ const key='2026-03-29',f=dayForecast(key,{code:61}),start=dayStart(key);
+ f.hours[1].snow=0.1;f.hours[2].amount=null;
+ const [day]=dailyBuckets(f,key,dayStart(nextDay(key)));
+ assert.equal(weatherType(day),'rain');assert.equal(day.coverage,22/23);assert.ok(day.hasSnow);
+ const [partial]=dailyBuckets(f,key,start+4*HOUR);
+ assert.equal(weatherType(partial),null);assert.equal(partial.coverage,3/23);
+});
+test('include the current interval, retaining unknown values across changes',()=>{
+ const previous={hours:[hour(HOUR,{amount:null})]},current={hours:[hour(HOUR,{amount:0})]};
+ const [change]=compareForecasts(previous,current,1200);
+ assert.equal(change.before.amount,null);assert.equal(change.after.amount,0);assert.deepEqual(compareForecasts(previous,current,HOUR),[]);
+});
+test('Swedish display preserves point keys, request precision and Stockholm clock',()=>{
+ const point={name:'Uppsala',lat:59.8586,lon:17.6389},url=forecastURL(point);
+ try{
+  setLanguage('sv');assert.equal(value(2.4),'2,4');assert.equal(value(null),'—');
+  assert.equal(describeWeather({code:48}),'Underkyld dimma');assert.match(stamp(0),/tor.*01:00/);
+  assert.equal(pointKey(point),'59.8586,17.6389');assert.equal(forecastURL(point),url);
+ }finally{setLanguage('en');}
+ assert.equal(value(2.4),'2.4');
+});

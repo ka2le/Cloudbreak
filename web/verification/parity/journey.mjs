@@ -48,6 +48,7 @@ try {
  const exported=JSON.parse(await readFile(backup,'utf8'));assert(exported.book.places.some(p=>p.name==='Practice park'));
  await page.locator('#import').setInputFiles(backup);await page.getByRole('button',{name:'Merge places',exact:true}).click();
  checks.push('Actual backup download and file import/merge round-trip in owned context');
+ await page.keyboard.press('Escape');await page.locator('#settings-places').waitFor({state:'visible'});
  await page.keyboard.press('Escape');await page.locator('#radar-tab').click();
  await page.waitForFunction(()=>document.querySelector('#radar-range').max!=='0',{timeout:45000});
  await shot('radar');await page.locator('#radar-play').click();

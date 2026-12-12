@@ -17,6 +17,14 @@ The server is development-only. Production consists only of the allowlisted file
 
 All URLs are relative to the project path. The manifest and service worker use `./` scope. The service worker caches only this project's shell; it never handles another app's paths or background weather jobs. Shell updates are network-first, with an offline fallback after a successful visit. No SPA routing or rewrite server is needed.
 
+## Settings and forecast updates · 12 December 2026
+
+Open **Settings → App settings → App language** to switch between English (default) and Svenska. The choice is local to this browser. Stockholm time, saved names, provider queries, coordinates and place backups stay independent of the display language. Settings opens to its natural height and shows the selected place. The back arrow, browser Back and Escape return to the caller. Selecting a place returns directly to its weather. Source credits are under Data sources.
+
+On touch screens, pull down at the top to refresh. Mouse and keyboard users retain the Refresh button. Drag any chart horizontally with a mouse or use the arrow keys. Select a timestamp for provider evidence. The forecast now compares Open-Meteo precipitation types with fresh, covered next-hour MET Norway symbols in their stated intervals. Different wet types can produce a mixed symbol. Only Open-Meteo supplies forecast quantities and hourly chances. Day symbols use noon, and daily amount coverage respects the actual length of each Stockholm day.
+
+Forecast changes compares up to 72 shared, unexpired hours in the last two distinct saved forecasts. Amounts and probabilities apply to the displayed interval. A changed temperature shows its own sample time. Missing values remain dashes.
+
 ## Working scope
 
 - Real Open-Meteo forecasts and GeoNames place lookup; saved places, one favourite, inline rename/delete/undo, last-choice reopening. Uppsala opens without location permission.
@@ -37,9 +45,9 @@ Data credit and license links are available in Settings → Data sources. This i
 
 See [verification/RESULTS.md](verification/RESULTS.md) for executed checks and remaining browser/device limitations.
 
-## Android parity references
+## Android parity references — historical
 
-The December 2026 follow-up uses the running Cloudbreak 0.1.17 Android UI as its authority. Header Hour/Day controls remain beside the location; the bottom row follows Android's Refresh, Forecast/Radar, Now arrangement. Settings starts as a partial bottom sheet, expands from its handle, and collapses before closing on Back/Escape. Fullscreen is one action in Settings, with Shift+F and browser-exit state handling. Browser data backup remains available under Settings → Browser data.
+The 4 December 2026 follow-up used the running Cloudbreak 0.1.17 Android UI as its authority. Header Hour/Day controls remain beside the location; the bottom row follows Android's Refresh, Forecast/Radar, Now arrangement. Settings starts as a partial bottom sheet, expands from its handle, and collapses before closing on Back/Escape. Fullscreen is one action in Settings, with Shift+F and browser-exit state handling. Browser data backup remains available under Settings → Browser data.
 
 Durable full-resolution Android truth and web before/after captures, reproduction steps and provenance are indexed at [the local Cloudbreak UI references](<E:/Codex/App UI Reference/cloudbreak/README.md>). Future portfolio work should use that inventory and retain its capture date, place and provider attribution; captured weather is historical, not a current forecast. Runtime commit `659ae1b` and its successful Pages deployment were checked at the live origin in a fresh isolated browser; see [the current verification report](verification/parity/RESULTS.md).
 
