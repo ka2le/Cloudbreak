@@ -5,12 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.AtomicFile
 import android.util.Base64
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -104,7 +99,9 @@ class HttpStore(private val directory: File,
     }
 }
 data class SourceInfo(val status: String = "Waiting", val fetched: Long? = null, val error: String? = null)
-data class RadarImage(val time: Long, val fetched: Long, val bitmap: Bitmap, val left: Int, val top: Int, val url: String)
+data class RadarFrame<T>(val time: Long, val fetched: Long, val bitmap: T, val left: Int, val top: Int, val url: String)
+internal const val RADAR_FRESH_SECONDS = 15 * 60L
+typealias RadarImage = RadarFrame<Bitmap>
 data class ScreenState(
     val point: Point = Point(), val forecast: Forecast? = null,
     val previous: Forecast? = null, val nowcast: Nowcast? = null, val radar: List<RadarImage> = emptyList(),
@@ -116,7 +113,6 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
     private val directory = File(app.filesDir,directoryName).apply { mkdirs() }
     private val http = HttpStore(File(directory,"http"))
     private val geocoding = HttpStore(File(directory,"geocoding"))
-    private val historyLock = Mutex()
     suspend fun pruneCache() = withContext(Dispatchers.IO) { http.prune() }
     suspend fun searchPlaces(query: String): List<PlaceResult> {
         val name=java.net.URLEncoder.encode(query.trim(),"UTF-8")
@@ -133,10 +129,77 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
         val data = withContext(Dispatchers.Default) { ForecastParser.parse(p.body,p.fetched).withCivilDusk(point) }
         return data to SourceInfo(if(p.cached || epoch()-p.fetched > 10800) "Cached" else "Available",p.fetched,p.warning)
     }
+    suspend fun met(point: Point): Pair<Nowcast,SourceInfo> {
+        check(BuildConfig.MET_CONTACT.isNotBlank()) { "Contact not configured" }
+        val p = http.get("https://api.met.no/weatherapi/nowcast/2.0/complete?lat=${point.key.substringBefore('_')}&lon=${point.key.substringAfter('_')}",300,"Cloudbreak/0.1 (${BuildConfig.MET_CONTACT})",
+            validate={ NowcastParser.parse(it.toString(Charsets.UTF_8),epoch()) })
+        val data = NowcastParser.parse(p.body,p.fetched)
+        val status = when { epoch()-data.updated > 900 -> "Old update"; data.coverage != "ok" -> "Coverage ${data.coverage}"; p.cached -> "Cached"; else -> "Available" }
+        return data to SourceInfo(status,p.fetched,p.warning)
+    }
+    suspend fun radar(point: Point, previous: List<RadarImage>, publish: (List<RadarImage>, SourceInfo) -> Unit) = withContext(Dispatchers.IO) {
+        val now = epoch()
+        val today = Instant.ofEpochSecond(now).atZone(ZoneOffset.UTC).toLocalDate()
+        val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd",Locale.US)
+        val dates = if (Instant.ofEpochSecond(now).atZone(ZoneOffset.UTC).hour < 2) listOf(today.minusDays(1),today) else listOf(today)
+        var warning: String? = null
+        val links = dates.flatMap { day ->
+            val listing = http.get("${RadarParser.base}/${day.format(formatter)}.json",300,validate={ RadarParser.links(it.toString(Charsets.UTF_8)) })
+            warning = listing.warning ?: warning
+            RadarParser.links(listing.body)
+        }.filter { it.time in now-5400..now+60 }.distinctBy { it.time }.takeLast(19)
+        check(links.isNotEmpty()) { uiText("No recent radar observations published", "Inga nya radarobservationer har publicerats") }
+        val pixel = Projection.pixel(Projection.project(point.lat,point.lon))
+        check(pixel.first in 0.0..471.0 && pixel.second in 0.0..887.0) { uiText("Point outside Swedish radar image", "Platsen ligger utanför den svenska radarbilden") }
+        val left = (pixel.first-75).roundToInt().coerceIn(0,321); val top = (pixel.second-75).roundToInt().coerceIn(0,737)
+        refreshRadarFrames(links, previous, left, top, now, warning,
+            valid = { !it.isRecycled && it.width == 150 && it.height == 150 },
+            load = { link ->
+                val p = http.get(link.url,86400,immutable=true,validate={ bytes ->
+                    val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                    BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
+                    check(options.outWidth==471 && options.outHeight==887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
+                })
+                val full = BitmapFactory.decodeByteArray(p.bytes,0,p.bytes.size) ?: error(uiText("Invalid PNG", "Ogiltig PNG-bild"))
+                check(full.width == 471 && full.height == 887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
+                val pixels=IntArray(150*150)
+                full.getPixels(pixels,0,150,left,top,150,150)
+                full.recycle()
+                RadarPalette.recolour(pixels)
+                val crop=Bitmap.createBitmap(pixels,150,150,Bitmap.Config.ARGB_8888)
+                RadarImage(link.time,p.fetched,crop,left,top,link.url)
+            }, publish = publish)
+        http.prune()
+    }
+}
+
+// Only keep the two forecasts needed for display, for one point at a time.
+internal class ForecastHistory(
+    private val directory: File,
+    private val clock: () -> Long = ::epoch,
+    private val read: (File) -> String = { AtomicFile(it).openRead().bufferedReader().use { reader -> reader.readText() } },
+    private val write: (File, ByteArray) -> Unit = ::atomicWrite,
+    private val onSaved: (Point) -> Unit = {}
+) {
+    private val historyLock = Mutex()
+    private val retention = 7 * 86400L
+    private data class Recent(
+        val point: Point, val readAt: Long, val expires: Long, val modified: Long, val length: Long,
+        val pair: Pair<Forecast?, Forecast?>
+    )
+    private var recent: Recent? = null
+
     suspend fun history(point: Point, latest: Forecast? = null): Pair<Forecast?, Forecast?> = historyLock.withLock {
         withContext(Dispatchers.IO) {
             val file = File(directory,"history-${point.key}.json")
-            val saved = runCatching { JSONArray(AtomicFile(file).openRead().bufferedReader().use { it.readText() }) }.getOrNull() ?: JSONArray()
+            val now = clock()
+            val cached = recent
+            if (cached != null && cached.point == point && now in cached.readAt until cached.expires &&
+                (latest == null || latest == cached.pair.first) &&
+                file.lastModified() == cached.modified && file.length() == cached.length
+            ) return@withContext cached.pair
+
+            val saved = runCatching { JSONArray(read(file)) }.getOrNull() ?: JSONArray()
             val entries = (0 until saved.length()).mapNotNull { i -> runCatching {
                 val e = saved.getJSONObject(i)
                 val hs = e.getJSONArray("hours")
@@ -152,8 +215,11 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
                     SolarEvent(event.getLong(0),event.getBoolean(1),event.optBoolean(2,false))
                 }
                 Forecast(e.getLong("fetched"),hours,e.getString("hash"),events).withCivilDusk(point)
-            }.getOrNull() }.filter { epoch()-it.fetched < 7*86400 }.toMutableList()
-            if (latest != null) {
+            }.getOrNull() }.filter { now - it.fetched < retention }.toMutableList()
+            val needsCleanup = saved.length() != entries.size || entries.size > 64
+            // Foreground and daily requests use independent HTTP caches and may finish out of order.
+            if (latest != null && latest.fetched >= (entries.lastOrNull()?.fetched ?: Long.MIN_VALUE) &&
+                (needsCleanup || latest != entries.lastOrNull())) {
                 if (entries.lastOrNull()?.hash == latest.hash || (entries.isNotEmpty() && changes(entries.last(),latest).isEmpty())) {
                     if(entries.isNotEmpty()) entries.removeAt(entries.lastIndex)
                 }
@@ -167,201 +233,56 @@ class WeatherRepository(private val app: Application, directoryName: String = "w
                     f.solarEvents.forEach { solar.put(JSONArray(listOf(it.time,it.sunrise,it.dusk))) }
                     array.put(JSONObject().put("fetched",f.fetched).put("hash",f.hash).put("hours",hours).put("solar",solar))
                 }
-                atomicWrite(file,array.toString().toByteArray())
+                write(file,array.toString().toByteArray())
+                onSaved(point)
             }
-            entries.lastOrNull() to entries.dropLast(1).lastOrNull()
+            val result = entries.lastOrNull() to entries.getOrNull(entries.lastIndex - 1)
+            // A read that filtered expired or malformed rows still needs the next save to prune them.
+            recent = if (entries.isEmpty() || (latest == null && needsCleanup)) null else Recent(
+                point, now, entries.minOf { it.fetched } + retention, file.lastModified(), file.length(), result
+            )
+            result
         }
-    }
-    suspend fun met(point: Point): Pair<Nowcast,SourceInfo> {
-        check(BuildConfig.MET_CONTACT.isNotBlank()) { "Contact not configured" }
-        val p = http.get("https://api.met.no/weatherapi/nowcast/2.0/complete?lat=${point.key.substringBefore('_')}&lon=${point.key.substringAfter('_')}",300,"Cloudbreak/0.1 (${BuildConfig.MET_CONTACT})",
-            validate={ NowcastParser.parse(it.toString(Charsets.UTF_8),epoch()) })
-        val data = NowcastParser.parse(p.body,p.fetched)
-        val status = when { epoch()-data.updated > 900 -> "Old update"; data.coverage != "ok" -> "Coverage ${data.coverage}"; p.cached -> "Cached"; else -> "Available" }
-        return data to SourceInfo(status,p.fetched,p.warning)
-    }
-    suspend fun radar(point: Point, publish: (List<RadarImage>, SourceInfo) -> Unit) = withContext(Dispatchers.IO) {
-        val now = epoch()
-        val today = Instant.ofEpochSecond(now).atZone(ZoneOffset.UTC).toLocalDate()
-        val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd",Locale.US)
-        val dates = if (Instant.ofEpochSecond(now).atZone(ZoneOffset.UTC).hour < 2) listOf(today.minusDays(1),today) else listOf(today)
-        var warning: String? = null
-        val links = dates.flatMap { day ->
-            val listing = http.get("${RadarParser.base}/${day.format(formatter)}.json",300,validate={ RadarParser.links(it.toString(Charsets.UTF_8)) })
-            warning = listing.warning ?: warning
-            RadarParser.links(listing.body)
-        }.filter { it.time in now-5400..now+60 }.distinctBy { it.time }.takeLast(19)
-        check(links.isNotEmpty()) { uiText("No recent radar observations published", "Inga nya radarobservationer har publicerats") }
-        val pixel = Projection.pixel(Projection.project(point.lat,point.lon))
-        check(pixel.first in 0.0..471.0 && pixel.second in 0.0..887.0) { uiText("Point outside Swedish radar image", "Platsen ligger utanför den svenska radarbilden") }
-        val left = (pixel.first-75).roundToInt().coerceIn(0,321); val top = (pixel.second-75).roundToInt().coerceIn(0,737)
-        val images = mutableListOf<RadarImage>(); var failures = 0
-        // Latest first makes a real observation usable while history is still loading.
-        for(link in links.reversed()) {
-            currentCoroutineContext().ensureActive()
-            try {
-                val p = http.get(link.url,86400,immutable=true,validate={ bytes ->
-                    val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                    BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)
-                    check(options.outWidth==471 && options.outHeight==887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
-                })
-                val full = BitmapFactory.decodeByteArray(p.bytes,0,p.bytes.size) ?: error(uiText("Invalid PNG", "Ogiltig PNG-bild"))
-                check(full.width == 471 && full.height == 887) { uiText("Radar geometry changed", "Radarbildens geometri har ändrats") }
-                val pixels=IntArray(150*150)
-                full.getPixels(pixels,0,150,left,top,150,150)
-                full.recycle()
-                RadarPalette.recolour(pixels)
-                val crop=Bitmap.createBitmap(pixels,150,150,Bitmap.Config.ARGB_8888)
-                images.add(RadarImage(link.time,p.fetched,crop,left,top,link.url))
-                publish(images.sortedBy { it.time },SourceInfo(if(now-links.last().time>900) "Old observations" else "Available",p.fetched,warning))
-            } catch(e: CancellationException) { throw e } catch(_: Exception) { failures++ }
-        }
-        check(images.isNotEmpty()) { uiText("Radar PNG download/decoding failed", "Det gick inte att hämta eller läsa radarbilden") }
-        publish(images.sortedBy { it.time },SourceInfo(if(now-images.maxOf { it.time }>900) "Old observations" else "Available",images.maxOf { it.fetched },
-            if(failures>0) (if (AppLanguage.swedish) "Antal saknade bilder: $failures. Luckorna finns kvar." else "$failures missing frames; gaps retained") else warning))
-        http.prune()
     }
 }
-class DrizzleViewModel(app: Application): AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("settings",0)
-    private val repository = WeatherRepository(app)
-    private val savedPoint = runCatching { Point(prefs.getString("name","Uppsala")!!,prefs.getString("lat","59.8586")!!.toDouble(),prefs.getString("lon","17.6389")!!.toDouble()) }.getOrDefault(Point())
-    private val locationMutable = MutableStateFlow(LocationState(book=LocationBook.decode(prefs.getString("locations-v1",null),savedPoint)))
-    val locations = locationMutable.asStateFlow()
-    private val mutable = MutableStateFlow(ScreenState(point=locationMutable.value.book.point))
-    val state = mutable.asStateFlow()
-    private var job: Job? = null
-    private var searchJob: Job? = null
-    private var locationJob: Job? = null
-    private var foreground = false
-    fun updateClock() { mutable.update {it.copy(clock=epoch())} }
-    fun start() {
-        if(foreground) return
-        foreground=true
-        refresh()
-        if(locations.value.book.selectedId==CURRENT_LOCATION) useCurrentLocation()
-        if(locations.value.query.trim().length>=2) searchPlaces(locations.value.query)
-    }
-    fun stop() {
-        foreground=false; job?.cancel(); job=null; searchJob?.cancel(); locationJob?.cancel()
-        mutable.update {it.copy(refreshing=false)}
-        locationMutable.update {it.copy(searching=false,locating=false)}
-    }
-    private fun saveLocations(book: LocationBook, removedPlace: RemovedPlace? = locations.value.removedPlace) {
-        prefs.edit().putString("locations-v1",book.encode()).apply()
-        locationMutable.update {it.copy(book=book, removedPlace=removedPlace)}
-        if(state.value.point.key==book.point.key) {
-            mutable.update {it.copy(point=book.point)}
-        } else {
-            job?.cancel(); job=null
-            mutable.value=ScreenState(point=book.point)
-            if(foreground) refresh()
+
+// Only the screen's bounded set of immutable crops can be reused. The current listing
+// determines membership, including when a frame ages out or its URL changes.
+internal suspend fun <T> refreshRadarFrames(
+    links: List<RadarLink>, previous: List<RadarFrame<T>>, left: Int, top: Int,
+    now: Long, warning: String?, valid: (T) -> Boolean,
+    load: suspend (RadarLink) -> RadarFrame<T>,
+    publish: (List<RadarFrame<T>>, SourceInfo) -> Unit
+) {
+    val images = mutableListOf<RadarFrame<T>>()
+    val missing = mutableListOf<RadarLink>()
+    for (link in links) {
+        val crop = previous.firstOrNull {
+            it.time == link.time && it.url == link.url && it.left == left && it.top == top && valid(it.bitmap)
         }
+        if (crop == null) missing.add(link) else images.add(crop)
     }
-    private fun cancelLocation() {
-        locationJob?.cancel(); locationJob=null
-        locationMutable.update {it.copy(locating=false,locationError=null)}
+    fun report(error: String?) {
+        val frames = images.sortedBy { it.time }
+        val status = if (now - frames.last().time > RADAR_FRESH_SECONDS) "Old observations" else "Available"
+        publish(frames, SourceInfo(status, frames.maxOf { it.fetched }, error))
     }
-    fun selectPlace(id: String) {cancelLocation(); saveLocations(locations.value.book.select(id))}
-    fun addPlace(result: PlaceResult) {cancelLocation(); saveLocations(locations.value.book.add(result))}
-    fun renamePlace(id: String, name: String) {saveLocations(locations.value.book.rename(id,name))}
-    fun favouritePlace(id: String) {
-        val updated = locations.value.favouritePlace(id)
-        saveLocations(updated.book, updated.removedPlace)
-    }
-    fun removePlace(id: String) {
-        val updated = locations.value.removePlace(id)
-        if (updated === locations.value) return
-        cancelLocation()
-        saveLocations(updated.book, updated.removedPlace)
-    }
-    fun undoPlaceRemoval() {
-        val updated = locations.value.undoRemoval()
-        saveLocations(updated.book, updated.removedPlace)
-    }
-    fun searchPlaces(query: String) {
-        searchJob?.cancel()
-        val text=query.take(100)
-        locationMutable.update {it.copy(query=text,results=emptyList(),searchError=null,searching=text.trim().length>=2)}
-        if(text.trim().length<2) return
-        searchJob=viewModelScope.launch {
-            delay(400)
-            try {
-                val results=repository.searchPlaces(text)
-                locationMutable.update {if(it.query==text) it.copy(results=results,searching=false) else it}
-            } catch(e: CancellationException) {throw e} catch(_: Exception) {
-                locationMutable.update {if(it.query==text) it.copy(searching=false,searchError=uiText("Search unavailable. Check your connection and try again.", "Sökningen är inte tillgänglig. Kontrollera anslutningen och försök igen.")) else it}
-            }
+    var failures = 0
+    // Load newest first, keeping all usable observations visible during partial refreshes.
+    for (index in missing.indices.reversed()) {
+        currentCoroutineContext().ensureActive()
+        try {
+            images.add(load(missing[index]))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failures++
+            continue
         }
+        currentCoroutineContext().ensureActive()
+        if (index > 0) report(warning)
     }
-    fun locationDenied(canRequest: Boolean = true) {
-        locationMutable.update {it.copy(locating=false,locationError=if(canRequest) LocationIssue.PERMISSION else LocationIssue.APP_PERMISSION)}
-    }
-    fun useCurrentLocation() {
-        cancelLocation()
-        if(!hasLocationPermission(getApplication())) {locationDenied(); return}
-        locationMutable.update {it.copy(locating=true,locationError=null)}
-        locationJob=viewModelScope.launch {
-            try {
-                val fix=phoneLocation(getApplication())
-                ensureActive()
-                saveLocations(locations.value.book.current(Point("Current location",fix.latitude,fix.longitude),fix.time/1000))
-                locationMutable.update {it.copy(locating=false,locationError=null)}
-            } catch(_: TimeoutCancellationException) {
-                val issue = when {
-                    !hasLocationPermission(getApplication()) -> LocationIssue.PERMISSION
-                    !getApplication<Application>().getSystemService(android.location.LocationManager::class.java).isLocationEnabled -> LocationIssue.SERVICES
-                    else -> LocationIssue.TIMEOUT
-                }
-                locationMutable.update {it.copy(locating=false,locationError=issue)}
-            } catch(e: CancellationException) {throw e} catch(e: Exception) {
-                android.util.Log.w("CloudbreakLocation", uiText("Foreground location fix failed", "Det gick inte att fastställa positionen i förgrunden"), e)
-                val issue = when {
-                    !hasLocationPermission(getApplication()) -> LocationIssue.PERMISSION
-                    e is PhoneLocationException -> e.issue
-                    else -> LocationIssue.UNAVAILABLE
-                }
-                locationMutable.update {it.copy(locating=false,locationError=issue)}
-            }
-        }
-    }
-    fun refreshSelected() {
-        if(locations.value.book.selectedId==CURRENT_LOCATION) useCurrentLocation()
-        refresh()
-    }
-    fun refresh() {
-        if(state.value.refreshing) return
-        job?.cancel()
-        job = viewModelScope.launch {
-            do {
-                val point = state.value.point
-                mutable.update { it.copy(refreshing=true,clock=epoch()) }
-                val cached = repository.history(point)
-                if(state.value.point.key == point.key) mutable.update { it.copy(forecast=it.forecast ?: cached.first,previous=cached.second) }
-                supervisorScope {
-                    launch {
-                        try {
-                            val (forecast, source) = withContext(Dispatchers.IO) { repository.forecast(point) }
-                            val history = repository.history(point,forecast)
-                            mutable.update { if(it.point.key==point.key) it.copy(forecast=forecast,previous=history.second,forecastSource=source) else it }
-                        } catch(e: CancellationException) { throw e } catch(e: Exception) {
-                            mutable.update { it.copy(forecastSource=SourceInfo(if(it.forecast!=null) "Cached" else "Unavailable",it.forecast?.fetched,e.message)) }
-                        }
-                    }
-                    launch {
-                        if(BuildConfig.MET_CONTACT.isBlank()) { mutable.update { it.copy(metSource=SourceInfo("Contact not configured")) }; return@launch }
-                        try { val (data,source) = withContext(Dispatchers.IO) { repository.met(point) }; mutable.update { if(it.point.key==point.key) it.copy(nowcast=data,metSource=source) else it } }
-                        catch(e: CancellationException) { throw e } catch(e: Exception) { mutable.update { it.copy(metSource=SourceInfo(if(it.nowcast!=null) "Cached" else "Unavailable",it.nowcast?.fetched,e.message)) } }
-                    }
-                    launch {
-                        try { repository.radar(point) { frames, source -> mutable.update { if(it.point.key==point.key) it.copy(radar=frames,radarSource=source) else it } } }
-                        catch(e: CancellationException) { throw e } catch(e: Exception) { mutable.update { it.copy(radarSource=SourceInfo(if(it.radar.isNotEmpty()) "Cached" else "Unavailable",it.radar.lastOrNull()?.fetched,e.message)) } }
-                    }
-                }
-                mutable.update { it.copy(refreshing=false,clock=epoch()) }
-                if(!foreground) break
-                delay(60_000)
-            } while(foreground)
-        }
-    }
+    currentCoroutineContext().ensureActive()
+    check(images.isNotEmpty()) { uiText("Radar PNG download/decoding failed", "Det gick inte att hämta eller läsa radarbilden") }
+    report(if (failures > 0) uiText("$failures missing frames; gaps retained", "Antal saknade bilder: $failures. Luckorna finns kvar.") else warning)
 }

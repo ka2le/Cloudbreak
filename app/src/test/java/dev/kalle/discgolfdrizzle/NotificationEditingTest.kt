@@ -9,6 +9,74 @@ class NotificationEditingTest {
         DayPart.defaults()[1].copy(minute = 17 * 60 + 25, radius = 180, mode = TemperatureMode.LOWEST))
     private fun layout() = NotificationLayout(listOf(rain, time, null, null, null, null), listOf(time, rain))
 
+    @Test fun changingACopiedWindowQualifiesBothEntriesUntilTheirMethodsDiffer() {
+        val low = time.copy(part = time.part.copy(minute = 7 * 60, radius = 120))
+        val copied = NotificationLayout.defaults().set(0, low).transfer(0, 6, true)
+        assertTrue(copied.distinctWindowLabels().isEmpty())
+
+        val wide = low.copy(part = low.part.copy(radius = 240))
+        val changed = copied.edit(6, wide)
+        val expected = mapOf(low to "07:00 · Low ±2h", wide to "07:00 · Low ±4h")
+        assertEquals(expected, changed.distinctWindowLabels())
+        val before = NotificationContent.of(DailyForecastSettings(layout = changed))
+        val different = changed.edit(6, wide.copy(part = wide.part.copy(mode = TemperatureMode.RANGE)))
+        assertTrue(different.distinctWindowLabels().isEmpty())
+        val restored = before.applyTo(DailyForecastSettings(layout = different))
+        assertFalse(restored.enabled)
+        assertEquals(expected, restored.notificationLayout().distinctWindowLabels())
+        try {
+            AppLanguage.restore("sv")
+            assertEquals(mapOf(low to "07:00 · Lägst ±2h", wide to "07:00 · Lägst ±4h"),
+                changed.distinctWindowLabels())
+        } finally { AppLanguage.restore("en") }
+    }
+
+    @Test fun eachMethodAndTimeGetsItsOwnWindowComparisonAcrossFixedAndExpandedRows() {
+        val halfHour = time.copy(part = time.part.copy(radius = 30))
+        val average = time.copy(part = time.part.copy(mode = TemperatureMode.AVERAGE))
+        val shortAverage = average.copy(part = average.part.copy(radius = 60))
+        val later = time.copy(part = time.part.copy(minute = time.part.minute + 1))
+        val layout = NotificationLayout(listOf(time, later, null, null, null, halfHour),
+            listOf(average, shortAverage, average.copy()))
+        assertEquals(mapOf(time to "17:25 · Low ±3h", halfHour to "17:25 · Low ±0.5h",
+            average to "17:25 · Avg ±3h", shortAverage to "17:25 · Avg ±1h"), layout.distinctWindowLabels())
+        assertTrue(layout.edit(5, null).edit(7, null).distinctWindowLabels().isEmpty())
+    }
+
+    @Test fun inactiveWindowsNeverQualifyAnArrangementLabel() {
+        val icon = time.copy(part = time.part.copy(temperature = false, radius = 60))
+        val instant = time.copy(part = time.part.copy(mode = TemperatureMode.AT_TIME))
+        val layout = NotificationLayout(listOf(time, icon, icon.copy(part = icon.part.copy(radius = 30)),
+            instant, instant.copy(part = instant.part.copy(radius = 60)), rain.copy(part = time.part.copy(radius = 30))))
+        assertTrue(layout.distinctWindowLabels().isEmpty())
+    }
+
+    @Test fun hidingCoverageReservesOnlyLostScrollRange() {
+        assertEquals(96, coverageSpace(96, 450, 450))
+        assertEquals(26, coverageSpace(96, 450, 380))
+        assertEquals(0, coverageSpace(96, 450, 354))
+        assertEquals(0, coverageSpace(96, 450, 0))
+        assertEquals(272, coverageSpace(272, 940, 940))
+        // A short bottom sheet must retain its height too, even without any scroll.
+        assertEquals(96, coverageSpace(96, 0, 0))
+    }
+
+    @Test fun undoIdentifiesAnotherOperationEvenInAnUneditedAddDialog() {
+        val left = NotificationEdit.Item(0)
+        val add = NotificationEdit.Item(8)
+        assertEquals("Catch rain", NotificationEdit.Action.CATCH.labelUnlessLocal(left))
+        assertEquals("Expanded reorder", NotificationEdit.Action.REORDER.labelUnlessLocal(add))
+        assertEquals("Expanded 2", NotificationEdit.Item(7).labelUnlessLocal(add))
+        assertEquals("Title · Left", left.labelUnlessLocal(NotificationEdit.Action.RULES))
+        assertNull(left.labelUnlessLocal(NotificationEdit.Item(0)))
+        assertNull(NotificationEdit.Action.RULES.labelUnlessLocal(NotificationEdit.Action.RULES))
+        try {
+            AppLanguage.restore("sv")
+            assertEquals("Fånga regn", NotificationEdit.Action.CATCH.labelUnlessLocal(left))
+            assertEquals("Rubrik · vänster", left.labelUnlessLocal(add))
+        } finally { AppLanguage.restore("en") }
+    }
+
     @Test fun moveIntoEmptySlotKeepsAllOptionsAndClearsOnlySource() {
         val before = layout()
         val after = before.transfer(0, 5, false)

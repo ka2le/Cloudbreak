@@ -7,9 +7,16 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
+    <queries>
+        <package android:name="dev.kalle.calendars" />
+    </queries>
     <application android:name=".WeatherApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.DiscgolfDrizzle"
         android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+        <!-- Calendar has its own signing key. CalendarWeatherProvider verifies the caller on each request. -->
+        <provider android:name=".CalendarWeatherProvider"
+            android:authorities="${applicationId}.calendar"
+            android:exported="true" android:grantUriPermissions="false" />
         <receiver android:name=".ForecastAlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

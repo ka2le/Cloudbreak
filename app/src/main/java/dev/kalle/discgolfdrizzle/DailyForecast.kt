@@ -148,7 +148,7 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
     fun value(v: Double?, digits: Int = 0): String = v?.let { String.format(AppLanguage.locale, "%.${digits}f", it) } ?: "—"
     fun mark(present: Boolean, complete: Boolean) = if (present && !complete) "*" else ""
     fun part(datum: ForecastDatum): String = when (datum) {
-        ForecastDatum.TEMPERATURE -> (if (bucket.temperature == null) "— °C" else "${value(bucket.temperature)}–${value(bucket.temperatureMax)} °C") +
+        ForecastDatum.TEMPERATURE -> (if (bucket.temperature == null) "— °C" else "${temperatureText(bucket.temperature)}–${temperatureText(bucket.temperatureMax)} °C") +
             mark(bucket.temperature != null, bucket.temperatureComplete)
         ForecastDatum.PRECIPITATION -> "${value(bucket.amount, 1)} mm" + mark(bucket.amount != null, bucket.amountCoverage >= 1.0)
         ForecastDatum.RAIN_RISK -> "${value(bucket.probability)}%" + mark(bucket.probability != null, bucket.probabilityComplete)
@@ -170,7 +170,7 @@ fun dailyForecastText(forecast: Forecast?, settings: DailyForecastSettings, day:
     val callouts = settings.calloutParts()
     val temperatureChange = dailyTemperatureChange(forecast, day, callouts)
     val temperatureRange = if (bucket.temperature == null) "—°C" else
-        "${value(bucket.temperature)}–${value(bucket.temperatureMax)}°C" + mark(true, bucket.temperatureComplete)
+        "${temperatureText(bucket.temperature)}–${temperatureText(bucket.temperatureMax)}°C" + mark(true, bucket.temperatureComplete)
     val comparisonSpan = listOf(callouts.minOf { it.minute }, callouts.maxOf { it.minute })
         .joinToString("–") { String.format(Locale.US, "%02d:%02d", it / 60, it % 60) }
     val summary = listOf(title, body).filter { it.isNotBlank() }.joinToString("\n")

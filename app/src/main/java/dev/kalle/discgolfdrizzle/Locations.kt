@@ -38,6 +38,17 @@ data class LocationBook(
     fun current(point: Point, fixed: Long) = copy(selectedId=CURRENT_LOCATION,
         currentPoint=point.copy(name="Current location"),currentFixed=fixed)
     fun ordered(): List<SavedPlace> = places.sortedBy {if(it.id==favouriteId) 0 else 1}
+    fun headerDetail(): String? = places.find { it.id == selectedId }?.let(::distinguishingDetail)
+
+    /** Compare against all saved places, even when search hides a matching name. */
+    fun distinguishingDetail(place: SavedPlace): String? {
+        val peers = places.filter { it.point.name.equals(place.point.name, ignoreCase = true) }
+        if (peers.size < 2) return null
+        val region = place.detail.substringBefore(',')
+        if (region.isNotBlank() && peers.count { it.detail.substringBefore(',') == region } == 1) return region
+        if (place.detail.isNotBlank() && peers.count { it.detail == place.detail } == 1) return place.detail
+        return place.point.key.replace("_", ", ")
+    }
     fun encode(): String {
         fun pointJson(point: Point) = JSONObject().put("name",point.name).put("lat",point.lat).put("lon",point.lon)
         val list=JSONArray()
@@ -81,7 +92,9 @@ enum class LocationIssue(private val messageEn: String, private val actionEn: St
 
 class PhoneLocationException(val issue: LocationIssue) : IllegalStateException(issue.message)
 
-data class RemovedPlace(val place: SavedPlace, val index: Int, val restoreFavourite: Boolean)
+data class RemovedPlace(
+    val place: SavedPlace, val index: Int, val restoreFavourite: Boolean, val distinguishingDetail: String?
+)
 
 data class LocationState(
     val book: LocationBook = LocationBook.initial(), val query: String = "",
@@ -92,7 +105,9 @@ data class LocationState(
     fun removePlace(id: String): LocationState {
         val index = book.places.indexOfFirst { it.id == id }
         if (index < 0 || book.places.size == 1) return this
-        return copy(book = book.remove(id), removedPlace = RemovedPlace(book.places[index], index, book.favouriteId == id))
+        val place = book.places[index]
+        val removed = RemovedPlace(place, index, book.favouriteId == id, book.distinguishingDetail(place))
+        return copy(book = book.remove(id), removedPlace = removed)
     }
 
     fun favouritePlace(id: String) = copy(book = book.favourite(id),

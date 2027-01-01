@@ -12,6 +12,18 @@ data class ForecastBucket(
     val weatherCode: Int?, val isDay: Boolean?, val weatherType: WeatherType = WeatherType(null, "")
 )
 
+internal val ForecastBucket.partial: Boolean
+    get() = amountCoverage < 1 || !probabilityComplete || !temperatureComplete || !windComplete || !gustComplete
+
+/** The bar describes the accumulated intervals. A noon symbol or MET point
+ * comparison cannot establish the phase of a whole day's Open-Meteo amount. */
+internal fun ForecastBucket.amountType(hours: List<Hour>, through: Long): PrecipitationType? {
+    val samples = hours.associateBy { it.end }
+    return hours.asSequence().filter { it.start >= start && it.end <= minOf(end, through) && (it.amount ?: 0.0) > 0 }
+        .map { intervalPrecipitationType(it) ?: precipitationType(samples[it.start]?.weatherCode) }
+        .fold(null as PrecipitationType?, ::combinedType)
+}
+
 /** Label follows visible snowfall intervals or instantaneous snow symbols, never temperature.
  * An unknown type defaults the wording to Rain; amounts remain nullable.
  */

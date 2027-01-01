@@ -107,6 +107,14 @@ internal fun enumText(english: String): String = if (!AppLanguage.swedish) engli
 }
 
 class WeatherApplication : android.app.Application() {
+    // Both fetchers and the Calendar provider must use the same history lock.
+    internal val forecasts by lazy {
+        ForecastHistory(java.io.File(filesDir, "weather-v1"), onSaved = { point ->
+            if (CalendarSharing.enabled(this) && ForecastNotifications.location(this).point.key == point.key)
+                CalendarSharing.notifyChanged(this)
+        })
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppLanguage.load(this)

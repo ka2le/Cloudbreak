@@ -8,6 +8,7 @@ import org.junit.Test
 class LocationsTest {
     private val north=PlaceResult(Point("Sundsvall",62.39,17.31),"Västernorrland, Sverige")
     private val south=PlaceResult(Point("Stockholm",59.33,18.07),"Stockholm, Sverige")
+    private val orebro = PlaceResult(Point("Uppsala", 58.81667, 15.03333), "Örebro län, Sverige")
 
     @Test fun legacySelectionMigratesWithoutOpeningAPicker() {
         val legacy=Point("My course",59.9,17.6)
@@ -62,6 +63,43 @@ class LocationsTest {
         val added = deleted.book.add(north)
         assertEquals(added, deleted.copy(book = added).undoRemoval().book)
         assertNull(LocationState().removePlace("initial").removedPlace)
+    }
+
+    @Test fun matchingRowsKeepTheirOwnDetailThroughRemovalAndLaterFavouriteChanges() {
+        val book = LocationBook.initial().add(orebro)
+            .add(PlaceResult(Point("Uppsala", 59.85882, 17.63889), "Uppsala län, Sverige"))
+            .add(south)
+        val expected = listOf("59.8586, 17.6389", "Örebro län", "Uppsala län", null)
+        assertEquals(expected, book.ordered().map(book::distinguishingDetail))
+        book.places.forEachIndexed { index, place ->
+            val removed = LocationState(book, query = "Örebro").removePlace(place.id)
+            assertEquals(expected[index], removed.removedPlace!!.distinguishingDetail)
+        }
+        val deleted = LocationState(book).removePlace(book.places[1].id)
+        val starred = deleted.favouritePlace(book.places[2].id)
+        assertEquals("Örebro län", starred.removedPlace!!.distinguishingDetail)
+        val restored = starred.undoRemoval().book
+        assertEquals(book.places, restored.places)
+        assertEquals(book.places[2], restored.ordered().first())
+        assertEquals(south.point, restored.point)
+    }
+
+    @Test fun removalKeepsTheCountyEvenWhenOneMatchingNameRemains() {
+        val book = LocationBook.initial().add(orebro).rename("initial", "UPPSALA")
+        val removed = LocationState(book).removePlace(book.selectedId)
+        assertEquals("Örebro län", removed.removedPlace!!.distinguishingDetail)
+        assertNull(removed.book.headerDetail())
+        assertNull(removed.book.distinguishingDetail(removed.book.places.single()))
+    }
+
+    @Test fun matchingRegionsUseFullDetailThenCoordinatesIfStillAmbiguous() {
+        val book = LocationBook.initial()
+            .add(PlaceResult(Point("Park", 50.0, 10.0), "North, A"))
+            .add(PlaceResult(Point("Park", 51.0, 11.0), "North, B"))
+            .add(PlaceResult(Point("Park", 52.0, 12.0), "North, B"))
+        assertEquals("North, A", book.distinguishingDetail(book.places[1]))
+        assertEquals("51.0000, 11.0000", book.distinguishingDetail(book.places[2]))
+        assertEquals("52.0000, 12.0000", book.headerDetail())
     }
 
     @Test fun currentLocationReopensWithItsLastActualFixAndSavedPlacesRemain() {

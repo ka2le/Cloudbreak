@@ -24,6 +24,28 @@ class PrecipitationTypeTest {
         assertTrue(weatherType(PrecipitationType.RAIN,61,now,met("snow"),now).detail.contains("sources disagree"))
     }
 
+    @Test fun sourceConditionBelongsToOpenMeteoEvenWhenMetSuppliesTheIcon() {
+        val wet = weatherType(null, 2, now, met("lightrain"), now)
+        assertEquals(PrecipitationType.RAIN, wet.precipitation)
+        assertTrue(wet.detail.startsWith("Open-Meteo: Partly cloudy (2)"))
+        assertTrue(wet.detail.contains("MET Norway: lightrain"))
+        assertTrue(wet.accessibleDescription(2).startsWith("Rain. Open-Meteo: Partly cloudy (2)"))
+        val dry = weatherType(null, 2, now, null, now)
+        assertEquals(dry.detail, dry.accessibleDescription(2))
+        assertTrue(dry.detail.contains("Partly cloudy (2)"))
+        assertTrue(weatherType(PrecipitationType.SNOW, 71, now, null, now).detail.contains("Snow (71)"))
+        assertTrue(weatherType(null, 999, now, null, now).detail.contains("weather code 999"))
+        assertTrue(weatherType(null, null, now, null, now).detail.contains("weather code unavailable"))
+        assertTrue(weatherType(PrecipitationType.MIXED, 71, now, null, now).detail.contains("Mixed rain and snow"))
+        try {
+            AppLanguage.restore("sv")
+            val sv = weatherType(null, 2, now, met("lightrain"), now)
+            assertTrue(sv.detail.startsWith("Open-Meteo: Halvklart (2)"))
+            assertTrue(sv.detail.contains("MET Norway: lightrain"))
+            assertTrue(weatherType(null, null, now, null, now).detail.contains("väderkod saknas"))
+        } finally { AppLanguage.restore("en") }
+    }
+
     @Test fun symbolsParseRealPeriodBlocksWithoutExtendingIntoRateOnlySamples() {
         val parsed = NowcastParser.parse(fixture("met-nowcast.json"),now)
         val symbol = parsed.symbols.single()

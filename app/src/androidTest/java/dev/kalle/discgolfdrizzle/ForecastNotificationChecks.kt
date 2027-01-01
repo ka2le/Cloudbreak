@@ -33,7 +33,9 @@ object ForecastNotificationChecks {
                 ForecastNotifications.save(context, saved)
                 verify(prefs.getString("generation", null) == initialGeneration, "Reopening unchanged controls does not invalidate delivery")
                 val edited = saved.copy(layout = saved.notificationLayout().transfer(0, 6, true))
+                prefs.edit().putLong("rejected-due", now).apply()
                 ForecastNotifications.save(context, edited)
+                verify(!prefs.contains("rejected-due"), "New settings invalidate the rejected job from the old generation")
                 verify(ForecastNotifications.settings(context) == edited, "Object edit persists immediately with full configuration")
                 verify(prefs.getLong("due", 0) == next, "Layout-only edit retains the scheduled occurrence")
                 verify(manager.activeNotifications.isEmpty(), "Editing does not send a notification")
@@ -74,7 +76,9 @@ object ForecastNotificationChecks {
                 verify(scheduler.getPendingJob(7402)?.isPersisted == false, "Manual preview is independent and not persisted")
 
                 // Synchronous on the main thread: cancel before the service can start any I/O.
+                prefs.edit().putLong("rejected-due", now).apply()
                 ForecastNotifications.save(context, DailyForecastSettings(false))
+                verify(!prefs.contains("rejected-due"), "Disabling cancels recovery of rejected work")
                 verify(scheduler.getPendingJob(7401) == null && scheduler.getPendingJob(7402) == null, "Disabling cancels daily and preview jobs")
                 verify(!ForecastNotifications.valid(context, extras(), now), "Disabled or replaced configuration cannot post")
 

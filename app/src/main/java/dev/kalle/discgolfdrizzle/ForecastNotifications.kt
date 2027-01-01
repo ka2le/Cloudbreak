@@ -23,6 +23,19 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.UUID
 
+/** A rejected occurrence stays recoverable independently of tomorrow's alarm. */
+internal fun rejectedForecastDue(due: Long, previous: Long, now: Long,
+    delivered: (Long) -> Boolean, enqueue: (Long) -> Boolean): Long {
+    val occurrence = if (forecastDeliveryDue(due, now)) due else previous
+    if (occurrence == 0L || !forecastDeliveryDue(occurrence, now) || delivered(occurrence)) return 0L
+    return if (enqueue(occurrence)) 0L else occurrence
+}
+
+internal fun scheduleWithFallback(expedite: Boolean, schedule: (Boolean) -> Int): Int {
+    if (expedite && schedule(true) == JobScheduler.RESULT_SUCCESS) return JobScheduler.RESULT_SUCCESS
+    return schedule(false)
+}
+
 /** Opt-in daily work only. No location access, foreground service, or continuous polling. */
 object ForecastNotifications {
     const val CHANNEL = "daily-forecast"
@@ -69,7 +82,7 @@ object ForecastNotifications {
         val due = if (scheduleChanged || !prefs.contains("due")) nextForecastTime(epoch(), settings.minuteOfDay)
             else prefs.getLong("due", 0)
         prefs.edit().putString("settings", settings.encode()).putString("generation", UUID.randomUUID().toString())
-            .putLong("due", due).remove("status").apply()
+            .putLong("due", due).remove("rejected-due").remove("status").apply()
         context.getSystemService(JobScheduler::class.java).cancel(JOB)
         context.getSystemService(JobScheduler::class.java).cancel(PREVIEW_JOB)
         if (!settings.enabled) {
@@ -80,12 +93,16 @@ object ForecastNotifications {
     }
 
     /** Keep the pending occurrence through process death/reboot; recover only a recent missed day. */
-    fun sync(context: Context, recoverDue: Boolean = true, clockChanged: Boolean = false) {
+    fun sync(context: Context, recoverDue: Boolean = true, clockChanged: Boolean = false, alarmDue: Long? = null) {
         createChannel(context)
         val prefs = preferences(context)
         val settings = settings(context)
         val alarm = context.getSystemService(AlarmManager::class.java)
         val generation = prefs.getString("generation", "")!!
+        if (clockChanged) {
+            context.getSystemService(JobScheduler::class.java).cancel(JOB)
+            prefs.edit().remove("rejected-due").putLong("due", nextForecastTime(epoch(), settings.minuteOfDay)).apply()
+        }
         if (!settings.enabled || !permitted(context)) {
             alarm.cancel(alarmIntent(context, 0, generation))
             context.getSystemService(JobScheduler::class.java).cancel(JOB)
@@ -94,14 +111,14 @@ object ForecastNotifications {
         }
         val now = epoch()
         var due = prefs.getLong("due", 0)
-        if (clockChanged) {
-            context.getSystemService(JobScheduler::class.java).cancel(JOB)
-            due = nextForecastTime(now, settings.minuteOfDay)
-        } else if (recoverDue && forecastDeliveryDue(due, now) && !delivered(context, due)) {
-            enqueue(context, due, preview = false)
+        val edit = prefs.edit()
+        if (recoverDue && !clockChanged) {
+            val rejected = rejectedForecastDue(alarmDue ?: due, prefs.getLong("rejected-due", 0), now,
+                { delivered(context, it) }, { enqueue(context, it, preview = false) })
+            if (rejected == 0L) edit.remove("rejected-due") else edit.putLong("rejected-due", rejected)
         }
         if (due <= now) due = nextForecastTime(now, settings.minuteOfDay)
-        prefs.edit().putLong("due", due).apply()
+        edit.putLong("due", due).apply()
         val operation = alarmIntent(context, due, generation)
         // The user-selected morning reminder needs a wakeup even when the process is gone.
         // Access can be revoked between the check and call; retain an inexact fallback.
@@ -118,15 +135,12 @@ object ForecastNotifications {
     fun alarm(context: Context, intent: Intent) {
         val due = intent.getLongExtra("due", 0)
         if (intent.getStringExtra("generation") != preferences(context).getString("generation", "")) return
-        if (settings(context).enabled && permitted(context) && forecastDeliveryDue(due, epoch()) && !delivered(context, due)) {
-            enqueue(context, due, preview = false)
-        }
-        sync(context, recoverDue = false)
+        sync(context, alarmDue = due)
     }
 
-    fun enqueue(context: Context, due: Long = epoch(), preview: Boolean = true) {
+    fun enqueue(context: Context, due: Long = epoch(), preview: Boolean = true): Boolean {
         createChannel(context)
-        if (!permitted(context)) return
+        if (!permitted(context)) return false
         val extras = PersistableBundle().apply {
             putLong("due", due)
             putBoolean("preview", preview)
@@ -136,9 +150,10 @@ object ForecastNotifications {
         val id = if (preview) PREVIEW_JOB else JOB
         // Resume/reboot may rediscover an occurrence whose job is already waiting for network.
         if (scheduler.getPendingJob(id)?.extras?.let { it.getLong("due") == due &&
-                it.getString("generation") == extras.getString("generation") } == true) return
+                it.getString("generation") == extras.getString("generation") } == true) return true
         val result = scheduleDeliveryJob(context, id, extras, scheduler::schedule)
         status(context, context.interfaceContext().getString(if (result == JobScheduler.RESULT_SUCCESS) R.string.forecast_waiting else R.string.forecast_schedule_failed))
+        return result == JobScheduler.RESULT_SUCCESS
     }
 
     /** Ordinary jobs can remain deferred all night in Doze, even after an idle alarm fires.
@@ -157,9 +172,7 @@ object ForecastNotifications {
                     setImportantWhileForeground(true)
                 }
             }.build()
-        if (Build.VERSION.SDK_INT >= 31 && schedule(build(true)) == JobScheduler.RESULT_SUCCESS)
-            return JobScheduler.RESULT_SUCCESS
-        return schedule(build(false))
+        return scheduleWithFallback(Build.VERSION.SDK_INT >= 31) { expedited -> schedule(build(expedited)) }
     }
 
     private fun date(due: Long) = Instant.ofEpochSecond(due).atZone(weatherZone).toLocalDate().toString()
@@ -232,6 +245,10 @@ class ForecastNotificationJob : JobService() {
                     withContext(Dispatchers.IO) {
                         val repository = WeatherRepository(application, "notification-weather-v1")
                         val forecast = repository.forecast(book.point).first
+                        // A history write failure must not prevent notification delivery.
+                        try { (application as WeatherApplication).forecasts.history(book.point, forecast) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: java.io.IOException) { /* Keep the last readable snapshot. */ }
                         val met = try { repository.met(book.point).first }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { null } // Optional source must not block forecast delivery.

@@ -91,8 +91,9 @@ object NotificationEditorChecks {
                         outline = Color(0xFF26353F), secondary = Color(0xFF4DA3E3),
                         secondaryContainer = Color(0xFF26353F), onSecondaryContainer = Color(0xFF5CB7F2))) {
                         Surface(Modifier.fillMaxSize()) {
-                            Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                NotificationSettings(ScreenState(), LocationBook.initial())
+                            val pageScroll = rememberScrollState()
+                            Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(pageScroll).padding(16.dp)) {
+                                NotificationSettings(ScreenState(), LocationBook.initial(), pageScroll)
                             }
                         }
                     }
@@ -105,6 +106,11 @@ object NotificationEditorChecks {
             capture("notification-edit-immediate")
             back()
             verify(!settings().notificationLayout().slots[3]!!.units, "Back keeps object changes")
+            position("Title · Left")
+            waitFor("Undo names the edit in the other position") {
+                nodes().any { it.contentDescription?.toString() == "Undo Text · Left" }
+            }
+            back()
             position("Text · Left"); text("Copy")
             waitFor("Copy destinations on arrangement") { nodes().any { it.text?.toString() == "Copy to an empty position" } }
             capture("notification-edit-copy")
@@ -143,6 +149,34 @@ object NotificationEditorChecks {
             if (nodes().any {it.isEditable}) back() // First Back may only hide the IME.
             back()
             verify(settings().notificationLayout().slots[0]!!.part.minute == 9 * 60, "Nested Back keeps edited time")
+            fun editHour(index: Int, first: Int, last: Int, done: Boolean) {
+                for (value in listOf(first, last)) {
+                    waitFor("Hour input") { nodes().any { it.isEditable } }
+                    check(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.toString())
+                    }))
+                    waitFor("Live preview time $value") { settings().notificationLayout().item(index)?.part?.minute == value * 60 }
+                }
+                if (done) text("Done") else {
+                    back()
+                    if (nodes().any { it.isEditable }) back()
+                }
+            }
+            val fixed = settings().notificationLayout()
+            position("Title · Right"); text("16:00")
+            editHour(2, 1, 18, done = false)
+            text("Undo")
+            verify(settings().notificationLayout() == fixed, "One Undo after Back restores 16:00, not 01:00")
+            text("Copy"); text("Copy · + Expanded row")
+            val expanded = settings().notificationLayout()
+            click("Timed copy") { it.contentDescription?.toString() == "Edit expanded item 2" }
+            text("16:00")
+            editHour(7, 2, 23, done = true)
+            text("Undo")
+            verify(settings().notificationLayout() == expanded, "One Undo after Done restores the expanded occurrence only")
+            back()
+            position("Title · Right"); back(); text("Undo")
+            verify(settings().notificationLayout() == fixed, "Next Undo still belongs to the preceding copy")
             position("Text · Right"); text("Clear")
             waitFor("Clear persisted") { settings().notificationLayout().slots[5] == null }
             text("Undo")

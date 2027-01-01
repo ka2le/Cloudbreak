@@ -103,13 +103,12 @@ fun dayPartValues(forecast: Forecast?, settings: DailyForecastSettings, day: Loc
             if (left?.temperature != null && right?.temperature != null && right.end - left.end == 3600L)
                 left.temperature + (right.temperature - left.temperature) * (target - left.end) / 3600.0 else null
         }
-        fun number(v: Double?) = v?.let { String.format(AppLanguage.locale, "%.0f", it) } ?: "—"
         val partial = part.mode != TemperatureMode.AT_TIME && known.isNotEmpty() && known.size < expected
         val temperature = when (part.mode) {
-            TemperatureMode.AT_TIME -> number(at)
-            TemperatureMode.LOWEST -> number(known.minOrNull())
-            TemperatureMode.AVERAGE -> number(known.takeIf { it.isNotEmpty() }?.average())
-            TemperatureMode.RANGE -> if (known.isEmpty()) "—" else "${number(known.minOrNull())}–${number(known.maxOrNull())}"
+            TemperatureMode.AT_TIME -> temperatureText(at)
+            TemperatureMode.LOWEST -> temperatureText(known.minOrNull())
+            TemperatureMode.AVERAGE -> temperatureText(known.takeIf { it.isNotEmpty() }?.average())
+            TemperatureMode.RANGE -> if (known.isEmpty()) "—" else "${temperatureText(known.minOrNull())}–${temperatureText(known.maxOrNull())}"
         } + "°C" + if (partial) "*" else ""
         val sample = hours.minByOrNull { abs(it.end - target) }?.takeIf { abs(it.end - target) <= 1800 }
         val wet = if (settings.catchRain) assigned[index]?.maxWithOrNull(compareBy<WetEvent> { it.rank }.thenBy { it.amount }) else null

@@ -8,6 +8,14 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.*
 
 val weatherZone: ZoneId = ZoneId.of("Europe/Stockholm")
+/** Keep a sub-freezing reading distinct even if it is too small to show to tenths. */
+internal fun temperatureText(value: Double?): String = when {
+    value == null -> "—"
+    value == 0.0 -> "0"
+    value < 0 && value > -0.05 -> "<0"
+    value < 0 && value > -0.5 -> String.format(AppLanguage.locale, "%.1f", value)
+    else -> String.format(AppLanguage.locale, "%.0f", value)
+}
 fun timeLabel(time: Long): String = DateTimeFormatter.ofPattern("HH:mm").withZone(weatherZone).format(Instant.ofEpochSecond(time))
 fun dateLabel(time: Long): String = DateTimeFormatter.ofPattern("EEE d MMM", AppLanguage.locale).withZone(weatherZone).format(Instant.ofEpochSecond(time))
 fun nextHalfHour(now: Long = Instant.now().epochSecond): Long = (now / 1800 + 1) * 1800

@@ -1,5 +1,6 @@
 package dev.kalle.discgolfdrizzle
 
+import android.app.job.JobScheduler
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
@@ -50,6 +51,36 @@ class DailyForecastTest {
         assertFalse(forecastDeliveryDue(due, due + 6 * 3600 + 1))
         val late = at("2026-10-24T21:30:00Z")
         assertFalse(forecastDeliveryDue(late, late + 1800))
+    }
+
+    @Test fun rejectedDailyJobRecoversOnceWhileNextAlarmIsAlreadyTomorrow() {
+        val due = forecastTimeOn(day, 420)
+        val tomorrow = nextForecastTime(due, 420)
+        val attempts = mutableListOf<Pair<Long, Boolean>>()
+        fun sync(alarm: Long, rejected: Long, now: Long, acceptRegular: Boolean): Long =
+            rejectedForecastDue(alarm, rejected, now, { false }) { occurrence ->
+                scheduleWithFallback(true) { expedited ->
+                    attempts.add(occurrence to expedited)
+                    if (acceptRegular && !expedited) JobScheduler.RESULT_SUCCESS else JobScheduler.RESULT_FAILURE
+                } == JobScheduler.RESULT_SUCCESS
+            }
+        val first = sync(due, 0, due, false)
+        assertEquals(due, first)
+        val again = sync(tomorrow, first, due + 300, false)
+        assertEquals(due, again)
+        val accepted = sync(tomorrow, again, due + 600, true)
+        assertEquals(0L, accepted)
+        assertEquals(0L, sync(tomorrow, accepted, due + 900, true))
+        assertEquals(List(3) { listOf(due to true, due to false) }.flatten(), attempts)
+    }
+
+    @Test fun expiredOrDeliveredRejectionsAreDiscardedWithoutBlockingNextDay() {
+        val due = forecastTimeOn(day, 420)
+        val tomorrow = nextForecastTime(due, 420)
+        val noJob: (Long) -> Boolean = { error("Unexpected delivery") }
+        assertEquals(0L, rejectedForecastDue(tomorrow, due, due + 6 * 3600 + 1, { false }, noJob))
+        assertEquals(0L, rejectedForecastDue(tomorrow, due, due + 1, { it == due }, noJob))
+        assertEquals(tomorrow, rejectedForecastDue(tomorrow, due, tomorrow, { false }, { false }))
     }
     @Test fun dailySummaryKeepsMaximumHourlyChanceAndAmountDistinct() {
         val text = dailyForecastText(Forecast(0, series(), "test"), legacy(), day, 0)

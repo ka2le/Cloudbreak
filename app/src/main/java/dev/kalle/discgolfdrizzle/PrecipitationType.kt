@@ -40,7 +40,12 @@ fun metPrecipitationType(symbol: String): PrecipitationType? {
     }
 }
 
-data class WeatherType(val precipitation: PrecipitationType?, val detail: String)
+data class WeatherType(val precipitation: PrecipitationType?, val detail: String, val sourceCondition: String? = null) {
+    fun accessibleDescription(code: Int?): String {
+        val symbol = weatherSymbolDescription(code, precipitation)
+        return if (symbol == sourceCondition) detail else "$symbol. $detail"
+    }
+}
 
 fun Nowcast.usableSymbol(time: Long, now: Long): NowcastSymbol? =
     if (coverage != "ok" || now - updated !in 0..900 || now - fetched !in 0..900) null
@@ -51,8 +56,17 @@ fun weatherType(primary: PrecipitationType?, code: Int?, time: Long, nowcast: No
     val symbol = nowcast?.usableSymbol(time, now)
     val secondary = symbol?.let { metPrecipitationType(it.code) }
     val result = combinedType(primary, secondary)
+    // A mixed interval or a fallback from measured components has its own phase.
+    // Never use the combined chart icon to describe Open-Meteo's weather code.
+    val condition = if (primary != null && primary != precipitationType(code)) primary.label
+        else weatherCodeDescription(code)
     val detail = buildString {
-        append((if (AppLanguage.swedish) "Open-Meteo: ${primary?.label ?: "väderkod ${code ?: "saknas"}"}" else "Open-Meteo: ${primary?.label ?: "weather code ${code ?: "unavailable"}"}"))
+        append("Open-Meteo: ")
+        when {
+            condition == null -> append(uiText("weather code ${code ?: "unavailable"}", "väderkod ${code ?: "saknas"}"))
+            code == null || primary == PrecipitationType.MIXED -> append(condition)
+            else -> append("$condition ($code)")
+        }
         if (symbol != null) {
             append((if (AppLanguage.swedish) ". MET Norway: ${symbol.code}, ${timeLabel(symbol.start)}–${timeLabel(symbol.end)}" else "; MET Norway: ${symbol.code}, ${timeLabel(symbol.start)}–${timeLabel(symbol.end)}"))
             append((if (AppLanguage.swedish) " (uppdaterad ${timeLabel(nowcast.updated)}, hämtad ${timeLabel(nowcast.fetched)})" else " (updated ${timeLabel(nowcast.updated)}, fetched ${timeLabel(nowcast.fetched)})"))
@@ -63,7 +77,7 @@ fun weatherType(primary: PrecipitationType?, code: Int?, time: Long, nowcast: No
             primary != null && primary == secondary -> append(uiText("; precipitation types agree", ". Samstämmiga nederbördstyper"))
         }
     }
-    return WeatherType(result, detail)
+    return WeatherType(result, detail, condition)
 }
 
 fun precipitationIcon(type: PrecipitationType): String = when (type) {

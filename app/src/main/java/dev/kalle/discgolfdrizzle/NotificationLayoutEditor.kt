@@ -20,23 +20,79 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val slotNames get() = listOf(uiText("Title · Left", "Rubrik · vänster"), uiText("Title · Center", "Rubrik · mitten"), uiText("Title · Right", "Rubrik · höger"), uiText("Text · Left", "Text · vänster"), uiText("Text · Center", "Text · mitten"), uiText("Text · Right", "Text · höger"))
 
+private fun windowText(minutes: Int) = when {
+    minutes % 60 == 0 -> "±${minutes / 60}h"
+    minutes % 30 == 0 -> "±${minutes / 60.0}h"
+    else -> "±${minutes}min"
+}
+
+/** Qualify only ambiguous arrangement labels. Icon-only and at-time entries ignore their saved radius. */
+internal fun NotificationLayout.distinctWindowLabels(): Map<NotificationObject, String> {
+    val groups = objects.filter {
+        it.type == NotificationObjectType.DAY_PART && it.part.temperature && it.part.mode != TemperatureMode.AT_TIME
+    }.groupBy { it.part.minute to it.part.mode }
+    return buildMap {
+        for (group in groups.values) {
+            val radius = group.first().part.radius
+            if (group.all { it.part.radius == radius }) continue
+            group.forEach { put(it, "${it.label} ${windowText(it.part.radius)}") }
+        }
+    }
+}
+
+/** Record the operation at the time of the edit. Two identical expanded items can
+ * otherwise make a move, a removal and an edit look alike in a snapshot diff. */
+internal sealed interface NotificationEdit {
+    data class Item(val index: Int) : NotificationEdit
+    enum class Action : NotificationEdit { CATCH, COVERAGE, RULES, RESET, REORDER, MOVE, SWAP, COPY }
+}
+
+internal fun NotificationEdit.labelUnlessLocal(open: NotificationEdit): String? = when (this) {
+    open -> null
+    is NotificationEdit.Item -> slotNames.getOrNull(index) ?: uiText("Expanded ${index - 5}", "Utfälld rad ${index - 5}")
+    NotificationEdit.Action.CATCH -> uiText("Catch rain", "Fånga regn")
+    NotificationEdit.Action.COVERAGE -> uiText("Coverage", "Täckning")
+    NotificationEdit.Action.RULES -> uiText("Cue rules", "Personliga regler")
+    NotificationEdit.Action.RESET -> uiText("Layout reset", "Återställning")
+    NotificationEdit.Action.REORDER -> uiText("Expanded reorder", "Ändrad ordning")
+    NotificationEdit.Action.MOVE -> uiText("Move", "Flytt")
+    NotificationEdit.Action.SWAP -> uiText("Swap", "Platsbyte")
+    NotificationEdit.Action.COPY -> uiText("Copy", "Kopiering")
+}
+
+@Composable private fun UndoButton(next: NotificationEdit?, open: NotificationEdit, undo: () -> Unit, modifier: Modifier = Modifier) {
+    val target = next?.labelUnlessLocal(open)
+    val label = uiText("Undo", "Ångra")
+    TextButton(onClick = undo, enabled = next != null, modifier = modifier) {
+        if (target == null) Text(label)
+        else Column(Modifier.clearAndSetSemantics { contentDescription = "$label $target" },
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, lineHeight = 17.sp)
+            Text(target, fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 @Composable
-fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyForecastText, update: (DailyForecastSettings) -> Unit,
-    canUndo: Boolean = false, undo: () -> Unit = {}, undoRevision: Int = 0) {
+internal fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyForecastText,
+    update: (DailyForecastSettings, NotificationEdit) -> Unit, nextUndo: NotificationEdit?,
+    undo: () -> Unit, undoRevision: Int, clockVisit: (Boolean, NotificationEdit) -> Unit) {
     val layout = settings.notificationLayout()
+    val windowLabels = layout.distinctWindowLabels()
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var expandedPreview by rememberSaveable { mutableStateOf(false) }
     var editRules by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var transferSource by rememberSaveable { mutableStateOf<Int?>(null) }
     var copying by rememberSaveable { mutableStateOf(false) }
-    fun save(value: NotificationLayout) { update(settings.copy(layout = value)) }
+    fun save(value: NotificationLayout, edit: NotificationEdit) { update(settings.copy(layout = value), edit) }
     fun eligible(target: Int) = transferSource?.let { source -> target != source && (!copying || layout.item(target) == null) } ?: true
     fun action(target: Int) = if (transferSource == target) uiText("Source", "Källa") else if (copying) {
         if (layout.item(target) == null) uiText("Copy", "Kopiera") else uiText("Occupied", "Upptagen")
@@ -44,7 +100,16 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
     fun select(target: Int) {
         val source = transferSource
         if (source == null) editing = target
-        else if (eligible(target)) { save(layout.transfer(source, target, copying)); transferSource = null }
+        else if (eligible(target)) {
+            val edit = when {
+                copying -> NotificationEdit.Action.COPY
+                source >= 6 && target >= 6 -> NotificationEdit.Action.REORDER
+                layout.item(target) != null -> NotificationEdit.Action.SWAP
+                else -> NotificationEdit.Action.MOVE
+            }
+            save(layout.transfer(source, target, copying), edit)
+            transferSource = null
+        }
     }
     BackHandler(transferSource != null) { transferSource = null }
     LaunchedEffect(undoRevision) { transferSource = null }
@@ -55,7 +120,7 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
                     modifier = Modifier.clickable(role=Role.Button, onClickLabel=uiText("Show help","Visa hjälp")) { help = true }
                         .heightIn(min=48.dp).wrapContentHeight())
                 Row {
-                    if (canUndo) TextButton(onClick = undo) { Text(uiText("Undo", "Ångra")) }
+                    if (nextUndo != null) TextButton(onClick = undo) { Text(uiText("Undo", "Ångra")) }
                     TextButton(onClick = { expandedPreview = !expandedPreview }) {
                         Text(if (expandedPreview) uiText("Collapse", "Fäll ihop") else uiText("Expand", "Fäll ut"))
                     }
@@ -91,13 +156,18 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (column in 0..2) {
                 val index = row * 3 + column
+                val obj = layout.slots[index]
+                val windowLabel = obj?.let { windowLabels[it] }
                 Surface(onClick = { select(index) }, enabled = eligible(index), shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).fillMaxHeight().then(if (transferSource == index) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
-                        .semantics { contentDescription = if (transferSource == null) (if (AppLanguage.swedish) "Redigera ${slotNames[index]}" else "Edit ${slotNames[index]}") else "${action(index)} · ${slotNames[index]}" },
+                        .semantics {
+                            contentDescription = if (transferSource == null) (if (AppLanguage.swedish) "Redigera ${slotNames[index]}" else "Edit ${slotNames[index]}") else "${action(index)} · ${slotNames[index]}"
+                            if (windowLabel != null) stateDescription = windowLabel
+                        },
                     color = MaterialTheme.colorScheme.outline.copy(alpha = .2f)) {
                     Column(Modifier.padding(horizontal=6.dp,vertical=10.dp).heightIn(min = 72.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text((if (transferSource != null) action(index) + " · " else "") + listOf(uiText("Left", "Vänster"), uiText("Center", "Mitten"), uiText("Right", "Höger"))[column], fontSize = 11.sp)
-                        Text(layout.slots[index]?.label ?: uiText("Empty", "Tom"), fontSize = 13.sp)
+                        Text(windowLabel ?: obj?.label ?: uiText("Empty", "Tom"), fontSize = 13.sp)
                     }
                 }
             }
@@ -105,51 +175,57 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
     }
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = .15f)) {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(uiText("Expanded row", "Utfälld rad"), fontSize = 14.sp, modifier = Modifier.weight(1f).clickable { help = true })
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(uiText("Expanded row", "Utfälld rad"), fontSize = 14.sp,
+                    modifier = Modifier.clickable { help = true }.heightIn(min = 48.dp).wrapContentHeight())
                 TextButton(onClick = { select(6 + layout.expanded.size) }, enabled = layout.expanded.size < 20 || (transferSource?.let { !copying && it >= 6 } == true)) {
                     Text(if (transferSource == null) uiText("+ Add", "+ Lägg till") else if (copying) uiText("Copy · + Expanded row", "Kopiera · + utfälld rad") else uiText("Move · + Expanded row", "Flytta · + utfälld rad"))
                 }
             }
             if (layout.expanded.isEmpty()) Text(uiText("Empty", "Tom"), fontSize = 12.sp)
             layout.expanded.forEachIndexed { index, obj ->
+                val windowLabel = windowLabels[obj]
+                val label = windowLabel ?: obj.label
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((if (transferSource != null) action(6 + index) + " · " else "") + obj.label, fontSize = 13.sp,
+                    Text((if (transferSource != null) action(6 + index) + " · " else "") + label, fontSize = 13.sp,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = eligible(6 + index)) { select(6 + index) }
-                            .semantics { contentDescription = if (transferSource == null) (if (AppLanguage.swedish) "Redigera objekt ${index + 1} på den utfällda raden" else "Edit expanded item ${index + 1}") else (if (AppLanguage.swedish) "${action(6 + index)} · objekt ${index + 1} på den utfällda raden" else "${action(6 + index)} · Expanded item ${index + 1}") }
+                            .semantics {
+                                contentDescription = if (transferSource == null) (if (AppLanguage.swedish) "Redigera objekt ${index + 1} på den utfällda raden" else "Edit expanded item ${index + 1}") else (if (AppLanguage.swedish) "${action(6 + index)} · objekt ${index + 1} på den utfällda raden" else "${action(6 + index)} · Expanded item ${index + 1}")
+                                if (windowLabel != null) stateDescription = windowLabel
+                            }
                             .padding(vertical = 12.dp))
                     if (transferSource == null) TextButton(enabled = index > 0, onClick = {
-                        val items = layout.expanded.toMutableList(); val item = items.removeAt(index); items.add(index - 1, item); save(layout.copy(expanded = items))
-                    }, modifier = Modifier.semantics { contentDescription = (if (AppLanguage.swedish) "Flytta upp ${obj.label}" else "Move ${obj.label} earlier") }) { Text("↑") }
+                        val items = layout.expanded.toMutableList(); val item = items.removeAt(index); items.add(index - 1, item); save(layout.copy(expanded = items), NotificationEdit.Action.REORDER)
+                    }, modifier = Modifier.semantics { contentDescription = (if (AppLanguage.swedish) "Flytta upp $label" else "Move $label earlier") }) { Text("↑") }
                     if (transferSource == null) TextButton(enabled = index < layout.expanded.lastIndex, onClick = {
-                        val items = layout.expanded.toMutableList(); val item = items.removeAt(index); items.add(index + 1, item); save(layout.copy(expanded = items))
-                    }, modifier = Modifier.semantics { contentDescription = (if (AppLanguage.swedish) "Flytta ned ${obj.label}" else "Move ${obj.label} later") }) { Text("↓") }
+                        val items = layout.expanded.toMutableList(); val item = items.removeAt(index); items.add(index + 1, item); save(layout.copy(expanded = items), NotificationEdit.Action.REORDER)
+                    }, modifier = Modifier.semantics { contentDescription = (if (AppLanguage.swedish) "Flytta ned $label" else "Move $label later") }) { Text("↓") }
                 }
             }
         }
     }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { editRules = true }, enabled = transferSource == null) { Text(uiText("Emoji-vibe / advice rules", "Regler för emojier och råd")) }
-        TextButton(onClick = { save(NotificationLayout.defaults(settings.periods)) }, enabled = transferSource == null) { Text(uiText("Reset layout", "Återställ layout")) }
+        TextButton(onClick = { save(NotificationLayout.defaults(settings.periods), NotificationEdit.Action.RESET) }, enabled = transferSource == null) { Text(uiText("Reset layout", "Återställ layout")) }
     }
     editing?.let { index -> key(index) {
         val original = if (index < 6) layout.slots[index] else layout.expanded.getOrNull(index - 6)
         val seed = original ?: NotificationObject(NotificationObjectType.DAY_PART, settings.periods[index.coerceAtMost(5) % 3])
         NotificationObjectDialog(if (index < 6) slotNames[index] else uiText("Expanded list item", "Objekt i utfälld lista"), seed, original != null,
             layout, index, { editing = null }, { obj ->
-                save(layout.edit(index, obj))
+                save(layout.edit(index, obj), NotificationEdit.Item(index))
                 if (obj == null) editing = null
             }, { copyItem ->
                 transferSource = index; copying = copyItem; editing = null
-            }, canUndo, undo, undoRevision)
+            }, nextUndo, undo, undoRevision, { clockVisit(it, NotificationEdit.Item(index)) })
     } }
-    if (editRules) CueRulesDialog(settings.cues, { editRules = false }, canUndo, undo) { update(settings.copy(cues = it)) }
+    if (editRules) CueRulesDialog(settings.cues, { editRules = false }, nextUndo, undo) { update(settings.copy(cues = it), NotificationEdit.Action.RULES) }
     if (help) NotificationHelp(uiText("Notification positions", "Platser i aviseringen"), uiText("Each title/text position accepts any data object, independently. Tap a position to choose its data and options. Empty positions keep their place. Expanded row is an ordered list shown only when the notification is expanded. Compact advice uses a short cue; expanded shows the full selected advice. Long lists remain subject to Android's notification height limit.", "Varje plats på rubrik- och textraden kan visa valfritt värde. Tryck på en plats för att välja innehåll och inställningar. Tomma platser behåller sitt läge. Den utfällda raden är en ordnad lista som bara visas när aviseringen är utfälld. I kompakt läge visas ett kort råd. Fäll ut för att se hela rådet. Android begränsar aviseringens höjd vid långa listor.")) { help = false }
 }
 
 @Composable private fun NotificationObjectDialog(label: String, original: NotificationObject, placed: Boolean,
     layout: NotificationLayout, index: Int, dismiss: () -> Unit, save: (NotificationObject?) -> Unit,
-    transfer: (Boolean) -> Unit, canUndo: Boolean, undo: () -> Unit, undoRevision: Int) {
+    transfer: (Boolean) -> Unit, nextUndo: NotificationEdit?, undo: () -> Unit, undoRevision: Int, clockVisit: (Boolean) -> Unit) {
     val obj = original
     var chooseType by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf(false) }
@@ -178,7 +254,7 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
                         if (obj.part.mode != TemperatureMode.AT_TIME) {
                             Text(uiText("Around the selected time", "Kring vald tid"), fontSize = 12.sp)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(30,60,120,180,240).forEach { radius ->
-                                FilterChip(obj.part.radius == radius, { change(obj.copy(part = obj.part.copy(radius = radius))) }, label = { Text("±${radius / 60.0}".replace(".0", "") + "h") })
+                                FilterChip(obj.part.radius == radius, { change(obj.copy(part = obj.part.copy(radius = radius))) }, label = { Text(windowText(radius)) })
                             } }
                         }
                     }
@@ -204,8 +280,8 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
             }
         }
     }, confirmButton = { TextButton(onClick = { if (!placed) save(obj); dismiss() }) { Text(if (placed) uiText("Done", "Klar") else uiText("Add", "Lägg till")) } }, dismissButton = {
-        Row {
-            TextButton(onClick = undo, enabled = canUndo) { Text(uiText("Undo", "Ångra")) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            UndoButton(nextUndo, NotificationEdit.Item(index), undo, Modifier.weight(1f, fill = false))
             if (placed) TextButton(onClick = { save(null) }) { Text(uiText("Clear", "Rensa")) }
         }
     })
@@ -220,10 +296,10 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
         NotificationObjectType.LOCATION -> uiText("The selected saved place, or the last actual phone fix in Current location mode.", "Den valda sparade platsen eller telefonens senast fastställda position i läget Aktuell plats.")
         NotificationObjectType.DATE -> uiText("Forecast date in Stockholm time.", "Prognosdatum i Stockholmstid.")
     }) { help = false }
-    if (clock) ForecastTimeDialog(obj.part.minute, uiText("Time", "Tid"), { clock = false }) { change(obj.copy(part = obj.part.copy(minute = it))) }
+    if (clock) ForecastTimeDialog(obj.part.minute, uiText("Time", "Tid"), { clock = false }, clockVisit) { change(obj.copy(part = obj.part.copy(minute = it))) }
 }
 
-@Composable private fun OptionSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+@Composable internal fun OptionSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=change)
         .semantics { contentDescription = label }.heightIn(min=48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end=8.dp).clearAndSetSemantics {})
@@ -233,7 +309,7 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
         style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Composable private fun CueRulesDialog(original: NotificationCueRules, dismiss: () -> Unit, canUndo: Boolean, undo: () -> Unit, save: (NotificationCueRules) -> Unit) {
+@Composable private fun CueRulesDialog(original: NotificationCueRules, dismiss: () -> Unit, nextUndo: NotificationEdit?, undo: () -> Unit, save: (NotificationCueRules) -> Unit) {
     val rules = original
     var help by remember { mutableStateOf(false) }
     fun change(value: NotificationCueRules) { save(value) }
@@ -254,7 +330,7 @@ fun NotificationLayoutEditor(settings: DailyForecastSettings, preview: DailyFore
             Adjust(uiText("Yesterday change, °C ≥", "Skillnad mot i går, °C ≥"), rules.changeDegrees, 1, 15) { change(rules.copy(changeDegrees = it)) }
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text(uiText("Done", "Klar")) } },
-        dismissButton = { TextButton(onClick = undo, enabled = canUndo) { Text(uiText("Undo", "Ångra")) } })
+        dismissButton = { UndoButton(nextUndo, NotificationEdit.Action.RULES, undo) })
     if (help) NotificationHelp(uiText("Personal cue rules", "Personliga regler"), uiText("Gloves/outer-layer cues use the lowest complete hourly temperature in the callout span. Gusts use that span too. Wet-day advice uses full-day precipitation; the umbrella emoji starts at 1 mm water equivalent. Snow retains its own cue. Warmer/colder advice compares the same hours yesterday. These are personal prompts, not official warnings, feels-like values or clothing guarantees. Missing data never becomes dry/calm/warm advice.", "Råd om handskar och ytterplagg utgår från den lägsta timtemperaturen med fullständigt underlag mellan prognostiderna. Vindbyar gäller samma period. Regnråd utgår från dygnets nederbörd och paraplyet visas från 1 mm räknat i vatten. Snö har en egen symbol. Varmare och kallare jämför med samma timmar i går. Tipsen är personliga och ger inga officiella varningar, upplevda temperaturer eller garantier för klädval. Om data saknas får du inga råd om torrt, lugnt eller varmt väder.")) { help = false }
 }
 

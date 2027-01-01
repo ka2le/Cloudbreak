@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -22,6 +23,8 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -38,8 +41,15 @@ import java.time.Instant
 
 private fun clockMinutes(minute: Int) = if (minute == 1440) "24:00" else "%02d:%02d".format(minute / 60, minute % 60)
 
+private data class UndoEntry(val before: NotificationContent, val edit: NotificationEdit)
+
+/** Leave only the part of the removed controls needed to avoid clamping the
+ * current scroll offset. Give back that space as the user scrolls toward the top. */
+internal fun coverageSpace(removed: Int, oldMax: Int, offset: Int) =
+    (removed - (oldMax - offset)).coerceIn(0, removed)
+
 @Composable
-fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> Unit)? = null) {
+fun NotificationSettings(state: ScreenState, book: LocationBook, pageScroll: ScrollState, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val prefs = remember(context) { ForecastNotifications.preferences(context) }
     var settings by remember { mutableStateOf(ForecastNotifications.settings(context)) }
@@ -54,7 +64,8 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
     var help by remember { mutableStateOf(false) }
     var deliveryHelp by remember { mutableStateOf(false) }
     var exactAllowed by remember { mutableStateOf(ForecastNotifications.exactAlarmsAllowed(context)) }
-    val history = remember { mutableStateListOf<NotificationContent>() }
+    val history = remember { mutableStateListOf<UndoEntry>() }
+    var beforeClock by remember { mutableStateOf<NotificationContent?>(null) }
     var undoRevision by remember { mutableIntStateOf(0) }
 
     var sendAfterPermission by remember { mutableStateOf(false) }
@@ -89,17 +100,27 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
             if (sendNow) ForecastNotifications.enqueue(context) else ForecastNotifications.save(context, settings.copy(enabled = true))
         } else permissionDenied = true
     }
-    fun update(value: DailyForecastSettings) {
-        val before = NotificationContent.of(settings)
-        if (before != NotificationContent.of(value)) {
-            history.add(before)
+    fun record(before: NotificationContent, after: DailyForecastSettings, edit: NotificationEdit) {
+        if (before != NotificationContent.of(after)) {
+            history.add(UndoEntry(before, edit))
             if (history.size > 30) history.removeAt(0)
         }
+    }
+    // Keep every valid keystroke live, but record only the net change on dismissal.
+    fun clockVisit(open: Boolean, edit: NotificationEdit) {
+        if (open) beforeClock = NotificationContent.of(settings)
+        else {
+            beforeClock?.let { record(it, settings, edit) }
+            beforeClock = null
+        }
+    }
+    fun update(value: DailyForecastSettings, edit: NotificationEdit? = null) {
+        if (edit != null && beforeClock == null) record(NotificationContent.of(settings), value, edit)
         settings = value; ForecastNotifications.save(context, value)
     }
     fun undo() {
         if (history.isEmpty()) return
-        val value = history.removeAt(history.lastIndex).applyTo(ForecastNotifications.settings(context))
+        val value = history.removeAt(history.lastIndex).before.applyTo(ForecastNotifications.settings(context))
         settings = value; ForecastNotifications.save(context, value); undoRevision++
     }
     val notificationDescription = stringResource(R.string.forecast_notification)
@@ -160,26 +181,57 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
     Spacer(Modifier.height(16.dp))
     val day = Instant.ofEpochSecond(state.clock).atZone(weatherZone).toLocalDate()
     val preview = dailyForecastText(state.forecast, settings, day, state.clock, pointName = book.displayName, nowcast = state.nowcast)
-    NotificationLayoutEditor(settings, preview, ::update, history.isNotEmpty(), ::undo, undoRevision)
+    var editorHeight by remember { mutableIntStateOf(0) }
+    Column(Modifier.onSizeChanged { editorHeight = it.height }) {
+        NotificationLayoutEditor(settings, preview, ::update, history.lastOrNull()?.edit, ::undo, undoRevision, ::clockVisit)
+    }
     val hasWeather = settings.notificationLayout().objects.any { it.type == NotificationObjectType.DAY_PART && it.part.weather }
     if (hasWeather) {
+        var coverageHeight by remember { mutableIntStateOf(0) }
+        var anchor by remember { mutableStateOf<Int?>(null) }
+        var space by remember { mutableIntStateOf(0) }
+        // The first Undo button can wrap the preview toolbar above the switch.
+        // Keep the switch's distance from the viewport top through that remeasure.
+        anchor?.let { top ->
+            LaunchedEffect(top) {
+                withFrameNanos { }
+                val target = editorHeight - top
+                if (!pageScroll.isScrollInProgress && target != pageScroll.value) pageScroll.scrollTo(target)
+                anchor = null
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
             val label = uiText("Catch rain between times", "Fånga regn mellan tiderna")
             Text(label, fontSize=14.sp, modifier=Modifier.weight(1f)
                 .clickable(role=Role.Button,onClickLabel=uiText("Show help","Visa hjälp")) { coverageHelp = true }
                 .heightIn(min=48.dp).wrapContentHeight())
-            Switch(settings.catchRain, { update(settings.copy(catchRain = it)) },
+            Switch(settings.catchRain, {
+                anchor = editorHeight - pageScroll.value
+                space = if (it) 0 else coverageSpace(coverageHeight, pageScroll.maxValue, pageScroll.value)
+                update(settings.copy(catchRain = it), NotificationEdit.Action.CATCH)
+            },
                 modifier=Modifier.semantics { contentDescription=label })
         }
         if (settings.catchRain) {
-            val expansion = if (showCoverage) uiText("Expanded", "Utfälld") else uiText("Collapsed", "Hopfälld")
-            TextButton(onClick = { showCoverage = !showCoverage },modifier=Modifier.semantics { stateDescription = expansion }) {
-                Text(uiText("Coverage", "Täckning") + " ${clockMinutes(settings.rainStart)}–${clockMinutes(settings.rainEnd)}")
-                Glyph(if (showCoverage) "up" else "down", MaterialTheme.colorScheme.primary)
+            Column(Modifier.onSizeChanged { coverageHeight = it.height }) {
+                val expansion = if (showCoverage) uiText("Expanded", "Utfälld") else uiText("Collapsed", "Hopfälld")
+                TextButton(onClick = { showCoverage = !showCoverage },modifier=Modifier.semantics { stateDescription = expansion }) {
+                    Text(uiText("Coverage", "Täckning") + " ${clockMinutes(settings.rainStart)}–${clockMinutes(settings.rainEnd)}")
+                    Glyph(if (showCoverage) "up" else "down", MaterialTheme.colorScheme.primary)
+                }
+                if (showCoverage) CoverageOptions(settings.rainStart, settings.rainEnd,
+                    { clockVisit(it, NotificationEdit.Action.COVERAGE) }) { start, end ->
+                    update(settings.copy(rainStart = start, rainEnd = end), NotificationEdit.Action.COVERAGE)
+                }
             }
-            if (showCoverage) CoverageOptions(settings.rainStart, settings.rainEnd) { start, end ->
-                update(settings.copy(rainStart = start, rainEnd = end))
+        } else if (space > 0) {
+            if (anchor == null) LaunchedEffect(pageScroll) {
+                val naturalEnd = pageScroll.value - space
+                snapshotFlow { pageScroll.value }.collect { offset ->
+                    space = (offset - naturalEnd).coerceIn(0, space)
+                }
             }
+            Spacer(Modifier.height(with(LocalDensity.current) { space.toDp() }))
         }
     }
     if (help) NotificationHelp(uiText("Daily forecast", "Daglig prognos"), stringResource(R.string.forecast_delivery_note) + uiText("\n\nEach of six slots accepts any object; the expanded row holds an optional list. Tap section/dialog titles for explanations. * indicates partial coverage; — means unavailable. Catch rain assigns precipitation or wet symbols to the nearest placed weather callout, including between selected times. Probability alone never creates a rain icon; temperatures keep their chosen time/method.", "\n\nVar och en av de sex platserna kan visa valfritt innehåll. Den utfällda raden kan visa en lista. Tryck på en grupp- eller dialogrubrik för en förklaring. * betyder ofullständigt underlag och — att uppgift saknas. Fånga regn visar nederbörd eller nederbördssymboler vid närmaste placerade prognostid, även mellan de valda tiderna. Enbart sannolikhet ger aldrig en regnsymbol. Temperaturen behåller vald tid och metod.")) { help = false }
@@ -193,7 +245,12 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
     if (showTime) ForecastTimeDialog(settings.minuteOfDay, stringResource(R.string.forecast_clock_title), { showTime = false }) { update(settings.copy(minuteOfDay = it)) }
 }
 
-@Composable internal fun ForecastTimeDialog(minute: Int, label: String, dismiss: () -> Unit, save: (Int) -> Unit) {
+@Composable internal fun ForecastTimeDialog(minute: Int, label: String, dismiss: () -> Unit,
+    clockVisit: (Boolean) -> Unit = {}, save: (Int) -> Unit) {
+    DisposableEffect(Unit) {
+        clockVisit(true)
+        onDispose { clockVisit(false) }
+    }
     val time = rememberTimePickerState(initialHour = (minute % 1440) / 60, initialMinute = minute % 60, is24Hour = true)
     val latestSave by rememberUpdatedState(save)
     val initial = remember { (minute % 1440) }
@@ -212,7 +269,7 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
         confirmButton = { TextButton(onClick = ::close) { Text(uiText("Done", "Klar")) } })
 }
 
-@Composable private fun CoverageOptions(initialStart: Int, initialEnd: Int, save: (Int, Int) -> Unit) {
+@Composable private fun CoverageOptions(initialStart: Int, initialEnd: Int, clockVisit: (Boolean) -> Unit, save: (Int, Int) -> Unit) {
     val context = LocalContext.current
     val drafts = remember(context) { context.getSharedPreferences("notification-editor", android.content.Context.MODE_PRIVATE) }
     var start by remember(initialStart,initialEnd) { mutableIntStateOf(drafts.getInt("coverage-start", initialStart)) }
@@ -238,7 +295,7 @@ fun NotificationSettings(state: ScreenState, book: LocationBook, onBack: (() -> 
         }
         if (start >= end) Text(uiText("End must be after start · previous coverage still active", "Sluttiden måste vara efter starttiden · tidigare period gäller"), color = MaterialTheme.colorScheme.error)
     }
-    clock?.let { field -> ForecastTimeDialog(if (field == "start") start else end, if (field == "start") uiText("From", "Från") else uiText("Until", "Till"), { clock = null }) {
+    clock?.let { field -> ForecastTimeDialog(if (field == "start") start else end, if (field == "start") uiText("From", "Från") else uiText("Until", "Till"), { clock = null }, clockVisit) {
         if (field == "start") change(it, end) else change(start, if (it == 0) 1440 else it)
     } }
 }
