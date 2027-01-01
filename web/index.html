@@ -43,6 +43,7 @@
         <section class="panel precipitation" aria-label="Precipitation" data-sv-label="Nederbörd">
           <div id="day-context" class="day-context"></div>
           <div id="rain-scroll" class="chart-scroll" tabindex="0" aria-label="Hourly precipitation; scroll to browse, or use left and right arrow keys"><div id="rain-chart" class="chart-content"></div></div>
+          <div id="inspection" aria-live="polite" class="inspection" hidden></div>
         </section>
         <section class="panel" aria-label="Temperature" data-sv-label="Temperatur">
           <div class="legend"><strong data-sv="Temperatur">Temperature</strong><span id="temperature-key" class="quiet">°C</span></div>
@@ -53,7 +54,6 @@
           <div id="wind-scroll" class="chart-scroll" tabindex="0" aria-label="Wind, synchronized with precipitation" data-sv-label="Vind, synkroniserad med nederbörden"><div id="wind-chart" class="chart-content"></div></div>
         </section>
         <p id="partial-day" class="partial-day quiet" hidden data-sv="* Ofullständigt dygn">* Partial day</p>
-        <div id="inspection" aria-live="polite" class="inspection" hidden></div>
       </div>
     </section>
     <section id="radar-view" aria-label="Regional radar observations" data-sv-label="Regionala radarobservationer" hidden>

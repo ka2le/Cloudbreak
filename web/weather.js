@@ -175,3 +175,20 @@ export class PullRefreshGesture {
   }
   release() { this.distance=0; this.triggered=false; }
 }
+
+// Match Stockholm wall time across short days, skipped and repeated hours.
+export function hourOnDate(hours,key,reference){
+  const wanted=time(reference);
+  const candidates=hours.filter(b=>dayKey(b.start)===key);
+  const exact=candidates.filter(b=>time(b.start)===wanted);
+  return exact.find(b=>(b.start-reference)%86400===0)??exact[0]??
+    candidates.find(b=>time(b.start)>wanted)??candidates.at(-1);
+}
+export function amountType(b){
+  if(!finite(b.amount))return ui('Amount unavailable','Mängd saknas');
+  if(b.amount===0)return '';
+  if(b.rain>0&&b.snow>0)return ui('Rain and snow','Regn och snö');
+  if(b.snow>0)return ui('Snow','Snö');
+  if(b.rain>0)return ui('Rain','Regn');
+  return ui('Type unknown','Okänd typ');
+}

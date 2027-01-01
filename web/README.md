@@ -58,3 +58,7 @@ The website's narrow verification harness is in `verification/parity/`. `journey
 A downward touch drag at the top of Forecast or Radar now refreshes through the existing action. Half-distance resistance and an 80 CSS-pixel threshold match Android’s gesture; it latches until finger release even when a cached refresh finishes immediately. Short/reversed pulls cancel. Horizontal chart navigation, normal vertical scrolling, buttons, open Places/Settings and the existing keyboard-accessible Refresh retain their own behavior. Provider cache floors, deduplication and recovery stay unchanged.
 
 21 Node tests and static build pass. Fresh isolated Chromium with an explicit historical provider fixture and real CDP touch events verifies one refresh per pull, horizontal pan, short/reversed cancellation, overlay exclusion, chart keyboard use and compact rendering. Fixture weather is verification-only and never enters deployed runtime data. Live provider availability is checked independently.
+
+## Inspecting a forecast
+
+Select a column in precipitation, temperature or wind to see the interval and forecast evidence. In Day view, select Hours to open that date at the corresponding Stockholm hour. The amount is the water equivalent for the interval. Its rain or snow label uses the interval totals, independently of the noon icon. The selected interval stays visible across width changes when it was visible before the resize.

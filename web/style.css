@@ -93,3 +93,8 @@ body:has(#settings[open]){overflow:hidden}
  #radar-view .radar-controls{width:100%}
 }
 @media(prefers-reduced-motion:reduce){main{transition:none}}
+
+.precipitation .inspection{padding:0 10px 6px;line-height:1.4;font-size:.925rem}
+.inspection p{margin:4px 0}
+.inspection p:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.inspection button{color:inherit;text-decoration:underline;min-height:44px;padding:0 8px}

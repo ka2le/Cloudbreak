@@ -1,5 +1,5 @@
 import {language,t,setLanguage,translatePage} from './language.js';
-import {HOUR,freshNowcast,weatherDetail,nowSeconds,finite,value,time,dateLabel,stamp,dayKey,dayStart,isoWeek,pointKey,validPoint,forecastURL,parseForecast,hourlyBuckets,dailyBuckets,solarEvents,weatherType,describeWeather,forecastFreshness,compareForecasts} from './weather.js';
+import {hourOnDate,amountType,HOUR,freshNowcast,weatherDetail,nowSeconds,finite,value,time,dateLabel,stamp,dayKey,dayStart,isoWeek,pointKey,validPoint,forecastURL,parseForecast,hourlyBuckets,dailyBuckets,solarEvents,weatherType,describeWeather,forecastFreshness,compareForecasts} from './weather.js';
 import {loadLanguage,saveLanguage,loadBook,saveBook,selectedPoint,exportBook,parseBackup,mergeBooks,fetchJSON,loadForecast,saveSnapshot,snapshots,onStorageWarning} from './storage.js';
 import {icon,hydrateIcons,weatherIcon} from './icons.js';
 import {Radar} from './radar.js';
@@ -13,6 +13,7 @@ function displayPoint(){
 }
 let book=loadBook(),point=displayPoint(),forecast=null,forecastError=null,forecastLoading=false,forecastController;
 let scale='hour',view='forecast',buckets=[],solar=[],cell=76,selected=null,offsets={hour:0,day:0},initialPosition=true;
+let lastViewport=0,referenceHour=null;
 let renderedScale='hour';
 const viewOffsets={forecast:0,radar:0};
 let queryTimer,searchController,searchSequence=0,searchResults=[],searchMessage='',editing=null,locationGeneration=0,locating=false,locationError=null,undoDelete=null;
@@ -97,7 +98,11 @@ function selectPlace(id,{close=true}={}) {
  }else radar.setPoint(point);
  if(close){closePlaces();$('place-toggle').focus({preventScroll:true});}else renderPlaces();
 }
-function switchScale(next){if(scale===next)return;offsets[scale]=$('rain-scroll').scrollLeft/cell;const target=offsets[next];scale=next;selected=null;initialPosition=false;updateHeader();renderCharts();syncScroll(target*cell);}
+function switchScale(next){if(scale===next)return;
+ if(scale==='hour'){
+  const index=selected??Math.max(0,Math.floor($('rain-scroll').scrollLeft/cell));
+  referenceHour=buckets[index]?.start??nowSeconds();
+ }offsets[scale]=$('rain-scroll').scrollLeft/cell;const target=offsets[next];scale=next;selected=null;initialPosition=false;updateHeader();renderCharts();syncScroll(target*cell);}
 function switchView(next){
  if(next===view)return;
  viewOffsets[view]=window.scrollY;view=next;
@@ -114,6 +119,7 @@ function svg(width,height,body){return `<svg class="chart-svg" width="${width}" 
 function renderCharts(){
  if(!forecast||view!=='forecast')return;
  const previous=$('rain-scroll').scrollLeft;
+ const keepInView=selected!==null&&selected*cell<previous+lastViewport&&(selected+1)*cell>previous;
  const previousFirst=buckets[0]?.start,selectedStart=selected===null?null:buckets[selected]?.start,previousCell=cell;
  const now=Math.floor(nowSeconds()/HOUR)*HOUR;
  const end=Math.min(forecast.hours.at(-1).t,now+72*HOUR);
@@ -204,6 +210,8 @@ function renderCharts(){
  if(initialPosition){initialPosition=false;syncScroll(scale==='hour'?Math.max(0,Math.floor((now-first)/HOUR)-1)*cell:0);}
  else if(scale==='hour'&&renderedScale===scale&&previousFirst!==undefined&&previousFirst!==first)syncScroll(Math.max(0,previous/previousCell+(previousFirst-first)/HOUR)*cell);
  else syncScroll(renderedScale===scale?previous/previousCell*cell:previous);
+ if(lastViewport!==viewport&&keepInView&&selected!==null)ensureColumn(selected);
+ lastViewport=viewport;
  renderedScale=scale;
  if(focusedColumn!=null)row.children[focusedColumn]?.focus({preventScroll:true});
  $('partial-day').hidden=scale!=='day'||!buckets.some(b=>Object.values(b.partial).some(Boolean));
@@ -217,13 +225,36 @@ function renderHighlights(){
  }
  for(const [i,el]of [...$('rain-chart').querySelectorAll('.hour-cell')].entries())el.classList.toggle('selected',i===selected);
 }
-function showInspection(i){const b=buckets[i];if(!b)return;const el=$('inspection');el.hidden=false;
- const daily=scale==='day',period=daily?dateLabel(b.start):`${time(b.start)}–${time(b.end)}`;
- const coverage=daily?' ('+value(b.coverage*100,0)+t('% coverage)',' % täckning)'):'';
- const summary=document.createElement('p');
- summary.textContent=period+' · '+value(b.amount)+' mm'+coverage+' · '+value(b.probability,0)+'%'+(daily?t(' max/h',' max/tim'):'');
- const detail=document.createElement('p');detail.textContent=weatherDetail(b);
- el.replaceChildren(summary,detail);
+function showInspection(i){
+ const b=buckets[i];if(!b)return;
+ const el=$('inspection');el.hidden=false;
+ const daily=scale==='day',period=daily?dateLabel(b.start):stamp(b.start)+'–'+time(b.end);
+ const coverage=daily?' · '+value(b.coverage*100,0)+t('% coverage',' % täckning'):'';
+ const summary=document.createElement('p'),interval=document.createElement('strong');
+ interval.textContent=period+(daily&&Object.values(b.partial).some(Boolean)?t(' · Partial day',' · Del av dygnet'):'');
+ summary.append(interval);
+ if(daily){
+  const open=document.createElement('button');
+  open.textContent=t('Hours','Timmar');
+  open.setAttribute('aria-label',t('Show hours for ','Visa timmar för ')+period);
+  open.onclick=()=>{
+   const date=dayKey(b.start),reference=referenceHour??nowSeconds();
+   switchScale('hour');
+   const target=hourOnDate(buckets,date,reference);
+   if(!target)return;
+   selected=buckets.indexOf(target);
+   syncScroll(Math.max(0,selected-1)*cell);
+   renderHighlights();showInspection(selected);
+   $('rain-chart').querySelectorAll('.hour-cell')[selected]?.focus({preventScroll:true});
+  };
+  summary.append(open);
+ }
+ const quantity=document.createElement('p');
+ const phase=amountType(b);
+ quantity.textContent=(phase?phase+' · ':'')+(finite(b.amount)?value(b.amount)+t(' mm water equivalent',' mm vattenekvivalent')+' · ':'')+value(b.probability,0)+'%'+(daily?t(' max/h',' max/tim'):'')+coverage;
+ const detail=document.createElement('p');detail.className='quiet';
+ detail.textContent=(daily?t('Noon symbol · ','Symbol kl. 12 · '):'')+weatherDetail(b);
+ el.replaceChildren(summary,quantity,detail);
 }
 let syncing=false;
 function syncScroll(left,source){if(syncing)return;syncing=true;for(const id of ['rain-scroll','temperature-scroll','wind-scroll'])if($(id)!==source)$(id).scrollLeft=left;syncing=false;offsets[scale]=left/cell;renderDayContext();updateVisibleSnow();}
@@ -244,8 +275,14 @@ for(const id of ['rain-scroll','temperature-scroll','wind-scroll']){
  el.addEventListener('pointercancel',()=>{down=null;el.classList.remove('panning');});
  el.addEventListener('pointerup',e=>{
   if(down?.dragging){el.classList.remove('panning');down=null;return;}
-  if(id!=='rain-scroll'||e.target.closest('button')||!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8||Math.abs(el.scrollLeft-down.scroll)>5)return;
-  const index=Math.floor((e.clientX-el.getBoundingClientRect().left+el.scrollLeft)/cell);if(buckets[index]){selected=index;renderHighlights();showInspection(index);}
+  if(e.target.closest('button')||!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8||Math.abs(el.scrollLeft-down.scroll)>5)return;
+  const index=Math.floor((e.clientX-el.getBoundingClientRect().left+el.scrollLeft)/cell);if(buckets[index]){
+   const y=el.getBoundingClientRect().top;
+   selected=selected===index?null:index;
+   renderHighlights();
+   if(selected===null)$('inspection').hidden=true;else showInspection(selected);
+   if(id!=='rain-scroll')window.scrollBy(0,el.getBoundingClientRect().top-y);
+  }
  });
 }
 function renderDayContext(){
@@ -311,7 +348,10 @@ function renderPlaces(){
    input.onkeydown=e=>{if(e.key==='Enter'&&input.value.trim()||e.key==='Escape'){e.preventDefault();finish();}};
    field.append(input);row.append(field);const done=document.createElement('button');done.className='text-action';done.setAttribute('aria-label',t('Done renaming','Klar med namnbyte'));done.textContent=t('Done','Klar');done.disabled=!input.value.trim();input.setAttribute('aria-invalid',!input.value.trim());done.onclick=finish;done.dataset.placeId=p.id;done.dataset.placeAction='done';field.append(done);
   }else{
-   const select=document.createElement('button');select.className='select-place';select.dataset.placeId=p.id;select.dataset.placeAction='select';select.setAttribute('aria-current',book.selected===p.id);select.innerHTML=`<span>${escape(p.name)}${p.detail?`<small>${escape(p.detail)}</small>`:''}</span>`;select.onclick=()=>selectPlace(p.id);row.append(select);
+   const peers=book.places.filter(q=>q.name.trim().toLowerCase()===p.name.trim().toLowerCase());
+   const coords=peers.some(q=>q.id!==p.id&&q.detail===p.detail);
+   const detail=[p.detail,coords?p.lat.toFixed(4)+', '+p.lon.toFixed(4):null].filter(Boolean).join(' · ');
+   const select=document.createElement('button');select.className='select-place';select.dataset.placeId=p.id;select.dataset.placeAction='select';select.setAttribute('aria-current',book.selected===p.id);select.innerHTML=`<span>${escape(p.name)}${detail?`<small>${escape(detail)}</small>`:''}</span>`;select.onclick=()=>selectPlace(p.id);row.append(select);
    const actions=document.createElement('div');actions.className='place-actions';
    const star=document.createElement('button');star.className='icon-button';star.dataset.placeId=p.id;star.dataset.placeAction='favourite';star.setAttribute('aria-label',t('Favourite ','Gör till favorit: ')+p.name);star.setAttribute('aria-pressed',book.favourite===p.id);star.innerHTML=icon('star');star.onclick=()=>{if(undoDelete)undoDelete.favourite=false;book.favourite=p.id;persist();renderPlaces();};actions.append(star);
    const edit=document.createElement('button');edit.className='icon-button';edit.dataset.placeId=p.id;edit.dataset.placeAction='rename';edit.setAttribute('aria-label',t('Rename ','Redigera ')+p.name);edit.innerHTML=icon('edit');edit.onclick=()=>{editing=p.id;renderPlaces();const input=focusPlace(p.id,'name');input?.focus({preventScroll:true});input?.select();};actions.append(edit);row.append(actions);
