@@ -1,14 +1,10 @@
 # Cloudbreak
 
-## Android release — 8 December 2026
-
-Pull-to-refresh on Forecast and Radar with a shared threshold/latch policy, plus an accessibility refresh action. See [verified 0.1.18 source and APK notes](RELEASE-2026-12-08.md).
-
 A small native Android weather app for finding time to play disc golf around Uppsala. Browse the weather, watch the rain, and decide for yourself.
 
-**[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk)** · [All releases](https://github.com/ka2le/Cloudbreak/releases) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+**[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk)** · [APK size and release notes](https://github.com/ka2le/Cloudbreak/releases/latest) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-Android 9 or newer · APK about **11.3 MB**. No account, ads, analytics, subscription, or app backend.
+Requires Android 9 or newer. No account, ads, analytics, subscription, or app backend.
 
 <p>
   <img src="docs/screenshots/civil-dusk-hour.png" alt="Hourly precipitation, temperature and wind for Uppsala" width="270">
@@ -93,9 +89,11 @@ Alternatively pass `-PmetContact=...` to Gradle. An explicitly empty value disab
 
 ## Status and limits
 
-Current version: **0.1.17** (code **18**). This is a working personal prototype with documented gaps, not a claim that every acceptance scenario has passed.
+Cloudbreak is a working personal prototype. See [all releases](https://github.com/ka2le/Cloudbreak/releases) for published builds and [the Gradle configuration](app/build.gradle.kts) for the version in this checkout.
 
-Location recovery now offers the action for its cause, saved names edit within the picker, and notification content has local Undo with Move/Swap/Copy targets on the existing arrangement. [Configuration verification](docs/CONFIGURATION_RECOVERY_VERIFICATION.md) records the focused checks and phone-review limits. The public [0.1.17 release](https://github.com/ka2le/Cloudbreak/releases/tag/v0.1.17) was verified current on 4 December 2026: the downloaded APK matches the local share build and current Android source, retaining the original signing certificate. Build and Run instructions above are unchanged.
+Pull down on Forecast or Radar to refresh, or use the accessibility refresh action. The [December 8 verification notes](RELEASE-2026-12-08.md) cover both ways to refresh.
+
+For earlier builds, see the [December 3 changes](docs/RELEASE-2026-12-03.md) and [configuration checks](docs/CONFIGURATION_RECOVERY_VERIFICATION.md) for location recovery, saved places and notification editing. On December 4, 2026, the [0.1.17 release](https://github.com/ka2le/Cloudbreak/releases/tag/v0.1.17) matched that day's local APK and retained the original signing certificate.
 
 - **No live rain-arrival prediction:** radar playback works, but clear/no-data interpretation is not sufficiently verified to enable automatic movement or arrival claims. The synthetic-tested estimator remains disconnected from live radar.
 - A daily precipitation percentage is the **highest hourly chance**, not a combined day or disc-golf-session probability. Missing data is never silently treated as dry weather.
@@ -108,9 +106,3 @@ See [release verification](docs/PUBLIC_RELEASE_VERIFICATION.md), [implementation
 Issues and focused pull requests are welcome. Preserve the distinctions between forecast, probability, observed radar and inferred motion, and include relevant checks with behavior changes. Signing keys, local configuration and generated caches do not belong in commits.
 
 Code and project artwork are available under the **[MIT license](LICENSE)**. Third-party dependencies and weather data retain their own licenses. Contact: **[cloudbreak.contact@gmail.com](mailto:cloudbreak.contact@gmail.com)**.
-
-## Latest update — 3 December 2026
-
-Cause-specific location recovery, notification Undo, arrangement Move/Swap/Copy and inline saved-place renaming.
-
-[Download the latest APK](https://github.com/ka2le/Cloudbreak/releases/latest/download/Cloudbreak.apk) · [Changes and verification](docs/RELEASE-2026-12-03.md)
