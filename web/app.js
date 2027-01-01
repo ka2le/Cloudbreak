@@ -100,7 +100,9 @@ function selectPlace(id,{close=true}={}) {
 }
 function switchScale(next){if(scale===next)return;
  if(scale==='hour'){
-  const index=selected??Math.max(0,Math.floor($('rain-scroll').scrollLeft/cell));
+  const {scrollLeft:left,clientWidth:width}=$('rain-scroll');
+  const visible=selected!==null&&selected*cell<left+width&&(selected+1)*cell>left;
+  const index=visible?selected:Math.min(buckets.length-1,Math.floor(left/cell)+1);
   referenceHour=buckets[index]?.start??nowSeconds();
  }offsets[scale]=$('rain-scroll').scrollLeft/cell;const target=offsets[next];scale=next;selected=null;initialPosition=false;updateHeader();renderCharts();syncScroll(target*cell);}
 function switchView(next){
